@@ -247,7 +247,7 @@ export function newHardIssues(before: DayPlan[], after: DayPlan[], pmChoice: PmC
 /** 일정을 넣어도 되는 자리 — 앞쪽 항공(도착) 뒤, 출국 항공·마지막 숙소 줄 앞 */
 function slotRange(items: ItineraryItem[]): [number, number] {
   let lo = 0;
-  while (lo < items.length && (items[lo].type === "flight" || isBreakfastItem(items[lo]))) lo++;
+  while (lo < items.length && (items[lo].type === "flight" || items[lo].type === "hotel" || isBreakfastItem(items[lo]))) lo++;
   let hi = items.length;
   // 맨 끝 숙소 줄 앞
   if (hi > lo && items[hi - 1].type === "hotel") hi--;

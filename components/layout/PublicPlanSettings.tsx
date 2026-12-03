@@ -4,7 +4,7 @@ import { Globe, Loader2, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { CopyButton } from "@/components/dashboard/CopyButton";
 import { useSession } from "@/components/SessionContext";
-import { parsePriceLine, STYLE_IDS, STYLES, type PublicPlanSettings as Settings } from "@/lib/publicPlan";
+import { parsePickLine, parsePriceLine, STYLE_IDS, STYLES, type PublicPlanSettings as Settings } from "@/lib/publicPlan";
 import { buttonClass, fieldClass } from "./account/shared";
 
 interface View {
@@ -24,6 +24,7 @@ export function PublicPlanSettings() {
   const [busy, setBusy] = useState(false);
   /** 경비 표 입력 중인 글 (줄바꿈·덜 쓴 줄이 지워지지 않게) */
   const [priceText, setPriceText] = useState<string | null>(null);
+  const [pickText, setPickText] = useState<string | null>(null);
   if (!session.isAdmin) return null;
 
   const open = async () => {
@@ -123,12 +124,39 @@ export function PublicPlanSettings() {
                     placeholder={"후쿠오카 | 1인 69만~89만 원 (2박3일, 항공 포함)\n후쿠오카 | 항공+호텔만 | 1인 35만~ (2박3일)\n다낭 | 패키지 | 1인 79만~119만 원 (3박5일)"}
                     aria-label="예상 경비 표"
                   />
+                  <label className="block space-y-0.5">
+                    <span className="text-[11px] text-slate-500">표에 맞는 줄이 없을 때 기본 문구 (선택)</span>
+                    <input value={draft.defaultPrice} onChange={(e) => set({ defaultPrice: e.target.value })} className={fieldClass} placeholder="예) 1인 59만 원~ · 인원·날짜에 따라 상담 후 확정" aria-label="기본 경비 문구" />
+                  </label>
+                  <p className="text-[11px] text-slate-500">경비를 보여 주지 않으면 고객 화면에 &quot;항목별 가격 받기&quot;(우리에게 요청하기) 링크가 나옵니다.</p>
+                </section>
+
+                <section aria-label="꼭 가볼 곳 관리" className="space-y-1">
+                  <b>꼭 가볼 곳 (담당자 추천)</b>
+                  <p className="text-[11px] text-slate-500">
+                    한 줄에 &quot;여행지 | 장소 | 한 줄 설명 | 사진 주소(https, 선택)&quot;. 적은 순서대로 고객 화면 &quot;꼭 가볼 곳&quot; 맨 앞에 ⭐ 담당자 추천으로 나오고, 자동 코스에도 먼저 넣습니다.
+                  </p>
+                  <textarea
+                    rows={5}
+                    value={pickText ?? draft.picks.map((p) => [p.match, p.name, p.why, p.photo].filter((x, i) => x || i < 2).join(" | ")).join("\n")}
+                    onChange={(e) => {
+                      setPickText(e.target.value);
+                      set({ picks: e.target.value.split("\n").flatMap((l) => parsePickLine(l) ?? []) });
+                    }}
+                    className={`${fieldClass} font-mono`}
+                    placeholder={"후쿠오카 | 다자이후 텐만구 | 학문의 신 신사 · 우메가에모치\n후쿠오카 | 나카스 포장마차 거리 | 강변 야타이 라멘\n다낭 | 바나힐 | 골든 브리지 · 하루 일정"}
+                    aria-label="꼭 가볼 곳 목록"
+                  />
                 </section>
 
                 <section aria-label="알림" className="space-y-1">
                   <label className="block space-y-0.5">
                     <span className="font-semibold">새 견적 요청 알림 이메일</span>
                     <input type="email" value={draft.notifyEmail} onChange={(e) => set({ notifyEmail: e.target.value })} className={fieldClass} placeholder="예) 상담 담당 이메일" aria-label="알림 이메일" />
+                  </label>
+                  <label className="flex items-center gap-2 text-[12px]">
+                    <input type="checkbox" checked={draft.confirmEmail} onChange={(e) => set({ confirmEmail: e.target.checked })} />
+                    고객에게 접수 확인 메일 보내기 (고객이 연락처에 이메일을 적었을 때)
                   </label>
                   {!view?.mail && <p className="text-[11px] text-amber-800">메일 발송 키(RESEND_API_KEY)가 아직 없어 알림이 가지 않습니다. Cloudflare 변수에 넣으면 바로 보냅니다(무료 월 3,000통).</p>}
                 </section>

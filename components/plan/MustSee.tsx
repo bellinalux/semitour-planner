@@ -30,7 +30,7 @@ export function MustSee({ city, guided, isIn, onAdd }: { city: string; guided: b
     <section aria-label="꼭 가볼 곳" className="space-y-2 rounded-xl border border-slate-200 p-3">
       <header className="flex flex-wrap items-baseline gap-2">
         <h2 className="text-sm font-bold text-slate-900">{data.city} 꼭 가볼 곳</h2>
-        <span className="text-[11px] text-slate-500">{data.source === "knowledge" ? "한국 여행사 일정·후기·우리 고객이 좋아한 순" : "공개 자료 기준 대표 명소"}</span>
+        <span className="text-[11px] text-slate-500">{data.source === "staff" ? "담당자 추천 · 한국인 인기 순" : data.source === "knowledge" ? "한국 여행사 일정·후기·우리 고객이 좋아한 순" : data.source === "starter" ? "한국인 여행객이 많이 가는 곳" : "공개 자료 기준 대표 명소"}</span>
       </header>
       <ol className="space-y-1.5">
         {data.spots.map((s, k) => {
@@ -38,13 +38,19 @@ export function MustSee({ city, guided, isIn, onAdd }: { city: string; guided: b
           const added = isIn(s.name);
           return (
             <li key={s.name} className="rounded-lg bg-slate-50 px-2.5 py-2 text-xs">
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
                 <span className="w-5 shrink-0 text-center font-bold text-slate-400">{k + 1}</span>
-                <b className="text-slate-900">{s.name}</b>
-                {s.korean && <span className="rounded-full bg-rose-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-rose-700">🇰🇷 한국인 인기</span>}
-                {s.area && <span className="text-[11px] text-slate-500">{s.area}</span>}
-                <span className="text-[11px] text-slate-500">· 약 {s.stayMin}분</span>
-                <span className="ml-auto flex items-center gap-2">
+                {s.photo && (
+                  // eslint-disable-next-line @next/next/no-img-element -- 직원이 넣은 사진 주소
+                  <img src={s.photo} alt="" loading="lazy" className="h-9 w-12 shrink-0 rounded object-cover" />
+                )}
+                <b className="min-w-0 text-slate-900">{s.name}</b>
+                {s.staff && <span className="whitespace-nowrap rounded-full bg-indigo-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-indigo-700">⭐ 담당자 추천</span>}
+                {s.korean && !s.staff && <span className="whitespace-nowrap rounded-full bg-rose-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-rose-700">🇰🇷 한국인 인기</span>}
+                <span className="whitespace-nowrap text-[11px] text-slate-500">
+                  {s.area ? `${s.area} · ` : ""}약 {s.stayMin}분
+                </span>
+                <span className="flex w-full items-center gap-2 pl-6 sm:ml-auto sm:w-auto sm:pl-0">
                   <button type="button" aria-expanded={open === s.name} onClick={() => setOpen(open === s.name ? "" : s.name)} className="text-[11px] font-semibold text-sky-700 underline underline-offset-2">
                     가는 방법
                   </button>

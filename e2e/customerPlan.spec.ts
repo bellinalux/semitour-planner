@@ -54,6 +54,11 @@ test("고객 코스 만들기: 3단계 입력 → 코스 → 빼기·다른 날�
   await expect(result).toContainText("다자이후 텐만구");
   await expect(result.getByRole("region", { name: "한눈에 보기" })).toContainText("후쿠오카 2박");
   await expect(result.getByRole("button", { name: "동선 재생" })).toBeVisible();
+  // 경비를 안 정했으면 항목별 가격 요청으로 · 포함·불포함 표
+  await expect(result.getByRole("link", { name: "항목별 가격 받기" })).toHaveAttribute("href", "#plan-ask");
+  const cover = result.getByLabel("포함·불포함");
+  await expect(cover).toContainText("호텔");
+  await expect(cover).toContainText("현지 교통비·입장료");
   // 자유여행 안내 — 교통패스·숙소 구역·장소 사이 이동·길찾기
   const guide = result.getByRole("region", { name: "자유여행 준비" });
   await expect(guide).toContainText("JR 규슈");

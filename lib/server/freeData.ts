@@ -5,6 +5,7 @@
  *  - 번역: Cloudflare Workers AI 번역 전용 모델(m2m100) — 일반 AI보다 사용량이 훨씬 적다
  *  (공휴일 Nager.Date, 환율 open.er-api, 장소 사진 위키백과는 이미 무료 데이터를 쓴다)
  */
+import { baseTitle, isSightTitle, samePlace, sightScore } from "@/lib/sightFilter";
 import { workerEnv } from "./cfEnv";
 import { getKv } from "./planStore";
 
@@ -168,7 +169,7 @@ export async function wikiNearby(city: string, limit = 40): Promise<string[]> {
       const res = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(8000) });
       if (!res.ok) continue;
       const list = ((await res.json()) as { query?: { geosearch?: { title: string }[] } }).query?.geosearch ?? [];
-      titles.push(...list.map((x) => x.title).filter((t) => !/역$|station|학교|school|대학|university|병원|hospital|구청|시청|아파트|주식회사|\(동\)|동$/i.test(t)));
+      titles.push(...list.map((x) => x.title).filter((t) => isSightTitle(t)));
       if (titles.length >= 15) break;
     } catch {
       /* 다음 언어 */
@@ -179,12 +180,33 @@ export async function wikiNearby(city: string, limit = 40): Promise<string[]> {
   return out;
 }
 
-/** 도시 중심 반경 안 위키백과 장소와 좌표 (무료) — 고객 코스 만들기의 AI 없는 기본 코스용 */
+/** 위키백과 문서 짧은 설명·한국어 문서 이름 (한 번에 최대 50개) */
+async function wikiInfo(lang: "ko" | "en", titles: string[]): Promise<Map<string, { desc: string; ko?: string }>> {
+  const out = new Map<string, { desc: string; ko?: string }>();
+  if (titles.length === 0) return out;
+  try {
+    const extra = lang === "en" ? "|langlinks&lllang=ko&lllimit=max" : "";
+    const url = `https://${lang}.wikipedia.org/w/api.php?action=query&prop=description${extra}&titles=${encodeURIComponent(titles.slice(0, 50).join("|"))}&format=json&formatversion=2&origin=*`;
+    const res = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(8000) });
+    if (!res.ok) return out;
+    const pages = ((await res.json()) as { query?: { pages?: { title: string; description?: string; langlinks?: { title: string }[] }[] } }).query?.pages ?? [];
+    for (const p of pages) out.set(p.title, { desc: p.description ?? "", ...(p.langlinks?.[0]?.title ? { ko: p.langlinks[0].title } : {}) });
+  } catch {
+    /* 설명 없이 이름으로만 거른다 */
+  }
+  return out;
+}
+
+/**
+ * 도시 중심 반경 안 위키백과 관광지와 좌표 (무료) — 고객 코스 만들기의 AI 없는 기본 코스용.
+ * 역·행정구역·사고·경기장 등은 빼고(이름·짧은 설명), 영어 문서는 한국어 문서 이름으로 바꾸고, 같은 곳은 하나로.
+ * 관광지 표시(공원·성·신사·시장·해변…)와 한국어 이름이 있는 곳을 앞으로.
+ */
 export async function wikiNearbyPlaces(city: string, limit = 40): Promise<{ name: string; lat: number; lng: number }[]> {
   const g = await geocode(city);
   if (!g) return [];
   const store = await getKv();
-  const key = `wikiplaces:${norm(city)}`.slice(0, 480);
+  const key = `wikiplaces2:${norm(city)}`.slice(0, 480);
   const cached = store ? await store.kv.get(key).catch(() => null) : null;
   if (cached) {
     try {
@@ -193,22 +215,35 @@ export async function wikiNearbyPlaces(city: string, limit = 40): Promise<{ name
       /* 다시 */
     }
   }
-  const out: { name: string; lat: number; lng: number }[] = [];
-  for (const lang of ["ko", "en"]) {
+  const found: { name: string; lat: number; lng: number; score: number; rank: number }[] = [];
+  for (const lang of ["ko", "en"] as const) {
     try {
-      const url = `https://${lang}.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${g.lat}|${g.lng}&gsradius=10000&gslimit=${limit}&format=json&origin=*`;
+      const url = `https://${lang}.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${g.lat}|${g.lng}&gsradius=10000&gslimit=50&format=json&origin=*`;
       const res = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(8000) });
       if (!res.ok) continue;
       const list = ((await res.json()) as { query?: { geosearch?: { title: string; lat: number; lon: number }[] } }).query?.geosearch ?? [];
-      for (const x of list)
-        if (!/역$|station|학교|school|대학|university|병원|hospital|구청|시청|아파트|주식회사|\(동\)|동$|구$|정$|초$|선$|line|ward|district|호텔|hotel|빌딩|building/i.test(x.title) && !out.some((o) => o.name === x.title))
-          out.push({ name: x.title, lat: x.lat, lng: x.lon });
-      if (out.length >= 15) break;
+      const rough = list.filter((x) => isSightTitle(x.title));
+      const info = await wikiInfo(lang, rough.map((x) => x.title));
+      rough.forEach((x, rank) => {
+        const meta = info.get(x.title);
+        if (!isSightTitle(x.title, meta?.desc ?? "")) return;
+        const name = baseTitle(meta?.ko ?? x.title);
+        // 한국어 문서 이름으로 바꾼 뒤에도 다시 거른다 ("Osaka" → "오사카시")
+        if (!isSightTitle(meta?.ko ?? x.title, meta?.desc ?? "")) return;
+        // 관광지 표시(공원·성·신사·시장…)가 이름이나 설명에 없는 곳은 쓰지 않는다
+        if (sightScore(name, meta?.desc ?? "") < 10) return;
+        const cand = { name, lat: x.lat, lng: x.lon };
+        if (found.some((f) => samePlace(f, cand))) return;
+        found.push({ ...cand, score: sightScore(name, meta?.desc ?? ""), rank: rank + (lang === "en" ? 50 : 0) });
+      });
     } catch {
       /* 다음 언어 */
     }
   }
-  const top = out.slice(0, limit);
+  const top = found
+    .sort((a, b) => b.score - a.score || a.rank - b.rank)
+    .slice(0, limit)
+    .map(({ name, lat, lng }) => ({ name, lat, lng }));
   if (store && top.length) await store.kv.put(key, JSON.stringify(top), { expirationTtl: 60 * 60 * 24 * 90 }).catch(() => undefined);
   return top;
 }

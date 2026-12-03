@@ -3,9 +3,9 @@
 import { ASK_ICON, ASK_KIND_LABEL, askLine, askToTripPatch } from "@/lib/serviceRequest";
 import { SERVICE_LABEL, STYLES, styleToTripPatch } from "@/lib/publicPlan";
 import { Inbox } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CopyButton } from "@/components/dashboard/CopyButton";
-import { inquiryDate, STYLE_LABEL, type Inquiry } from "@/lib/inquiry";
+import { INQUIRY_STATUS, INQUIRY_STATUS_LABEL, inquiryDate, statusOf, STYLE_LABEL, type Inquiry, type InquiryStatus } from "@/lib/inquiry";
 import type { DayPlan, TripInput } from "@/types";
 
 interface Props {
@@ -16,22 +16,31 @@ interface Props {
   onFillInput: (patch: Partial<TripInput>) => void;
   /** 고객이 만든 코스로 일정까지 채워 견적 시작 */
   onUseCourse?: (days: DayPlan[], patch: Partial<TripInput>) => void;
+  /** 새(접수) 요청 수가 바뀌면 — 예약 관리 버튼 숫자 */
+  onCount?: (n: number) => void;
 }
 
 /**
  * 웹 견적 요청함 — 고객이 견적 요청 페이지(/q)로 남긴 문의를 보고, 예약(문의)으로 만들거나 이 조건으로 입력을 채워 바로 견적을 만든다.
  */
-export function InquiryInbox({ openSignal, companyName, onMakeBooking, onFillInput, onUseCourse }: Props) {
+export function InquiryInbox({ openSignal, companyName, onMakeBooking, onFillInput, onUseCourse, onCount }: Props) {
   const [list, setList] = useState<Inquiry[] | null>(null);
   const [showDone, setShowDone] = useState(false);
   const [message, setMessage] = useState("");
+  const countRef = useRef(onCount);
+  useEffect(() => {
+    countRef.current = onCount;
+  }, [onCount]);
 
   useEffect(() => {
     let alive = true;
     fetch("/api/inquiry")
       .then((r) => (r.ok ? (r.json() as Promise<{ inquiries: Inquiry[] }>) : { inquiries: [] }))
       .then((j) => {
-        if (alive) setList(j.inquiries);
+        if (alive) {
+          setList(j.inquiries);
+          countRef.current?.(j.inquiries.filter((q) => statusOf(q) === "new").length);
+        }
       })
       .catch(() => {
         if (alive) setList([]);
@@ -41,10 +50,15 @@ export function InquiryInbox({ openSignal, companyName, onMakeBooking, onFillInp
     };
   }, [openSignal]);
 
-  const mark = async (id: string, done: boolean) => {
-    const r = await fetch("/api/inquiry", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, done }) }).catch(() => null);
-    if (r?.ok) setList(((await r.json()) as { inquiries: Inquiry[] }).inquiries);
+  const patch = async (body: { id: string; done?: boolean; status?: InquiryStatus }) => {
+    const r = await fetch("/api/inquiry", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+    if (r?.ok) {
+      const next = ((await r.json()) as { inquiries: Inquiry[] }).inquiries;
+      setList(next);
+      onCount?.(next.filter((q) => statusOf(q) === "new").length);
+    }
   };
+  const mark = (id: string, done: boolean) => patch({ id, done });
 
   const pageUrl = typeof window === "undefined" ? "" : `${window.location.origin}/q${companyName ? `?c=${encodeURIComponent(companyName)}` : ""}`;
   const open = (list ?? []).filter((q) => !q.done);
@@ -54,7 +68,7 @@ export function InquiryInbox({ openSignal, companyName, onMakeBooking, onFillInp
       <div className="flex flex-wrap items-center gap-2">
         <Inbox className="h-4 w-4 text-indigo-600" aria-hidden />
         <b className="text-slate-800">웹 견적 요청</b>
-        {open.length > 0 && <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-semibold text-rose-700">새 요청 {open.length}건</span>}
+        {open.length > 0 && <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-semibold text-rose-700">진행 중 {open.length}건 · 새 요청 {open.filter((q) => statusOf(q) === "new").length}건</span>}
         <span className="ml-auto flex items-center gap-2">
           <CopyButton label="요청 페이지 링크 복사" variant="secondary" disabled={!pageUrl} getText={() => pageUrl} />
           <label className="inline-flex items-center gap-1 text-[11px] text-slate-500">
@@ -71,7 +85,19 @@ export function InquiryInbox({ openSignal, companyName, onMakeBooking, onFillInp
         <ul className="divide-y divide-slate-100">
           {shown.map((q) => (
             <li key={q.id} className={`space-y-1 py-2 ${q.done ? "opacity-60" : ""}`}>
-              <p>
+              <p className="flex flex-wrap items-center gap-x-1.5">
+                <select
+                  value={statusOf(q)}
+                  onChange={(e) => void patch({ id: q.id, status: e.target.value as InquiryStatus })}
+                  aria-label={`${q.name} 처리 상태`}
+                  className={`rounded-md border px-1.5 py-0.5 text-[11px] font-semibold ${statusOf(q) === "new" ? "border-rose-300 bg-rose-50 text-rose-700" : statusOf(q) === "booked" ? "border-emerald-300 bg-emerald-50 text-emerald-700" : "border-slate-300 bg-white text-slate-600"}`}
+                >
+                  {INQUIRY_STATUS.map((s) => (
+                    <option key={s} value={s}>
+                      {INQUIRY_STATUS_LABEL[s]}
+                    </option>
+                  ))}
+                </select>
                 <b>{q.name}</b> <span className="text-slate-500">{q.contact}</span>
                 <span className="ml-2 text-[11px] text-slate-400">{new Date(q.at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
               </p>

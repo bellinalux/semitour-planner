@@ -98,3 +98,46 @@ export function hotelAreas(days: DayPlan[]): { city: string; near: string }[] {
   }
   return out;
 }
+
+/** 공항 ↔ 시내 대표 교통 (셀프 방식) — 시간은 보통 기준 */
+const AIRPORT: { re: RegExp; text: string }[] = [
+  { re: /후쿠오카|하카타/, text: "공항선 지하철로 하카타역 약 5분 · 텐진 약 11분" },
+  { re: /오사카|난바|우메다/, text: "간사이공항 → 난카이 라피트로 난바 약 40분 (JR 하루카·리무진 버스도 있음)" },
+  { re: /교토/, text: "간사이공항 → JR 하루카로 교토역 약 80분" },
+  { re: /도쿄|신주쿠|시부야|긴자/, text: "하네다 → 게이큐·모노레일 약 20~30분 / 나리타 → 나리타 익스프레스 약 60분" },
+  { re: /삿포로|홋카이도/, text: "신치토세공항 → JR 쾌속 에어포트로 삿포로역 약 37분" },
+  { re: /오키나와|나하/, text: "나하공항 → 유이레일로 국제거리(현청앞) 약 12분" },
+  { re: /호이안/, text: "다낭공항 → 차량·그랩으로 호이안 약 45분" },
+  { re: /다낭/, text: "공항이 시내와 가까워 택시·그랩으로 약 10~15분" },
+  { re: /나트랑|냐짱/, text: "깜란공항 → 택시·공항버스로 시내 약 40분" },
+  { re: /방콕/, text: "수완나품 → 공항철도로 시내 약 30분 (돈므앙은 택시·버스)" },
+  { re: /치앙마이/, text: "공항 → 택시·그랩으로 올드시티 약 15분" },
+  { re: /타이베이|대만|타이페이/, text: "타오위안공항 → 공항 MRT로 타이베이역 약 40분 (쑹산공항은 시내 MRT)" },
+  { re: /홍콩/, text: "공항 고속철도(AEL)로 홍콩역 약 25분" },
+  { re: /세부|막탄/, text: "막탄공항 → 택시·그랩으로 세부 시내 약 40분" },
+  { re: /싱가포르/, text: "창이공항 → MRT 약 30분 · 택시 약 25분" },
+  { re: /괌/, text: "공항 → 투몬 호텔 거리 택시 약 15분" },
+];
+
+/** 도착 뒤 "공항 → 시내" 한 줄 — 픽업을 맡겼거나 가이드 방식이면 전용차량 */
+export function airportAccess(destination: string, withPickup: boolean): string {
+  if (withPickup) return "전용차량 픽업으로 시내 이동 (기사가 입국장에서 이름표를 들고 기다립니다)";
+  const hit = AIRPORT.find((a) => a.re.test(destination));
+  return hit ? `공항 → 시내: ${hit.text}` : "공항 → 시내: 공항철도·버스·택시 (구글 지도로 확인)";
+}
+
+/** 그날 앞 항목보다 시각이 이르면 다음날 (자정 넘김) — "01:20" → "+1" 표시용 */
+export function nextDayMarks(items: { id: string }[], times: Map<string, string>): Set<string> {
+  const out = new Set<string>();
+  let prev = -1;
+  let rolled = false;
+  for (const i of items) {
+    const t = times.get(i.id);
+    const m = t && /^\d{1,2}:\d{2}$/.test(t) ? Number(t.slice(0, -3)) * 60 + Number(t.slice(-2)) : null;
+    if (m === null) continue;
+    if (prev >= 0 && m < prev - 30) rolled = true;
+    if (rolled) out.add(i.id);
+    prev = m;
+  }
+  return out;
+}

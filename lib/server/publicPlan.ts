@@ -13,6 +13,11 @@ import {
   normalizePublicSettings,
   STYLES,
   toTripInput,
+  dayWindows,
+  picksFor,
+  placeLunch,
+  withEvenings,
+  type DayWindow,
   type MustSpot,
   type MustSpots,
   type PublicPlanRequest,
@@ -25,6 +30,8 @@ import { workspaceId } from "./access";
 import { cached, DAY } from "./aiCache";
 import { getKnowledge, planCourse } from "./courseEngineServer";
 import { geocode, geocodeMany, wikiNearbyPlaces } from "./freeData";
+import { defaultStay, samePlace } from "@/lib/sightFilter";
+import { forAutoCourse, starterSpotsFor } from "@/lib/starterSpots";
 import { recordServerEvent } from "./errorLog";
 import { generateItineraryDays } from "./itineraryGenerate";
 import { getCity } from "./knowledgeStore";
@@ -130,48 +137,80 @@ export function pickPlaces(places: PlaceCard[], req: Pick<PublicPlanRequest, "th
   return [...new Set([...req.mustSee, ...scored])].slice(0, count);
 }
 
-/** 담은 장소를 날짜별로 나누고, 날마다 점심을 넣어 코스 엔진이 순서·시각을 정한다 (AI 없음) */
-async function scheduleCart(cart: CartPlace[], city: string, tourDays: number, selfGuided = false): Promise<DayPlan[]> {
-  const groups = splitIntoDays(cart, tourDays);
-  return Promise.all(
+/**
+ * 담은 장소를 날짜별로 나누고(도착일·출국일은 쓸 수 있는 시간만큼만), 점심이 걸치는 날은 점심을 넣어 코스 엔진이 순서·시각을 정한다 (AI 없음).
+ */
+async function scheduleCart(cart: CartPlace[], city: string, windows: DayWindow[], selfGuided = false): Promise<DayPlan[]> {
+  // 야경·야시장은 낮 동선에서 빼서 저녁(출국일 아닌 날)에 붙인다
+  const nights = cart.filter((p) => p.night);
+  const groups = splitIntoDays(cart.filter((p) => !p.night), windows.length, 450, windows.map((w) => w.minutes));
+  const nightDays = windows.map((w, k) => ({ k, ok: k < windows.length - 1 || windows.length === 1 })).filter((x) => x.ok).map((x) => x.k);
+  const nightOf = (k: number) => nights.filter((_, j) => j < nightDays.length && nightDays[j] === k);
+  const withNight = (d: DayPlan, k: number): DayPlan => {
+    const add = nightOf(k).map((p) => ({ id: `night-${k}-${p.id}`, type: "experience" as const, name: p.name, description: "저녁에 가면 좋은 곳", stayMinutes: p.stayMin, travelMinutesToNext: 20, entryFee: 0, mealCost: 0, isEstimated: true, ...(p.lat != null && p.lng != null ? { lat: p.lat, lng: p.lng } : {}) }));
+    return add.length ? { ...d, items: [...d.items, ...add] } : d;
+  };
+  const days = await Promise.all(
     groups.map(async (g, k) => {
+      const w = windows[k];
       const lunch = { id: `lunch${k}`, name: selfGuided ? "점심 (자유식 · 근처 맛집)" : "점심 식사 (현지식)", stayMin: 60, kind: "meal" as const, meal: "lunch" as const };
+      const stops = [...g.map((p) => ({ id: p.id, name: p.name, stayMin: p.stayMin, ...(p.lat != null && p.lng != null ? { lat: p.lat, lng: p.lng } : {}) })), ...(w.lunch ? [lunch] : [])];
+      if (stops.length === 0) return { day: k + 1, theme: `DAY ${k + 1} ${city}`.trim(), kind: "linear" as const, items: [], amGuided: [], pmFreeOptions: [], overnightCity: city, meetingTime: w.start };
       const plan = await planCourse({
-        places: [...g.map((p) => ({ id: p.id, name: p.name, stayMin: p.stayMin, ...(p.lat != null && p.lng != null ? { lat: p.lat, lng: p.lng } : {}) })), lunch],
+        places: stops,
         // 셀프 코스는 대중교통·도보 시간으로, 가이드 코스는 전용차량 시간으로
-        city, country: "", start: "09:00", mode: selfGuided ? "public" : "car", audience: selfGuided ? "any" : "group", reorder: true, lookup: false,
+        city, country: "", start: w.start, mode: selfGuided ? "public" : "car", audience: selfGuided ? "any" : "group", reorder: true, lookup: false,
       });
       const byId = new Map<string, CartPlace & { meal?: boolean }>([...g.map((p) => [p.id, p] as const), [lunch.id, { ...lunch, meal: true }]]);
-      return timelineToDay(k + 1, city, "09:00", plan.best.timeline, byId);
+      return placeLunch(timelineToDay(k + 1, city, w.start, plan.best.timeline, byId));
     }),
   );
+  return days.map(withNight);
 }
 
 const cityOf = (req: PublicPlanRequest) => (req.cities[0]?.name ?? req.destination).split(/[,/]/)[0].trim();
 
+/** 저녁에 가는 곳 (야시장·포장마차·야경) */
+const NIGHT_NAME = /야시장|포장마차|야타이|night market|야경/i;
+
+/** 필요한 장소 수 — 날마다 쓸 수 있는 시간 합 ÷ 하루(450분) × 하루 장소 수 */
+export function placesNeeded(windows: DayWindow[], pace: PublicPlanRequest["pace"]): number {
+  return Math.max(2, Math.round((windows.reduce((s, w) => s + w.minutes, 0) / 450) * PER_DAY[pace]));
+}
+
 /**
- * AI 없이 만들 장소 — 지식 창고 인기 장소(좌표는 장소 지식·OpenStreetMap) + 모자라면(useFree) 위키백과 근처 장소로 채운다.
- * 장소가 need의 70%가 안 되면 null.
+ * AI 없이 만들 장소 — 직원이 고른 곳 → 지식 창고 인기 장소 → (useFree) 주요 여행지 기본 명소표 → 위키백과 근처 관광지 순서로 채운다.
+ * 좌표는 장소 지식·OpenStreetMap, 체류는 장소 종류에 맞게. 장소가 need의 70%가 안 되면 null.
  */
-async function cartFor(req: PublicPlanRequest, tourDays: number, useFree: boolean): Promise<{ cart: CartPlace[]; free: boolean } | null> {
+async function cartFor(req: PublicPlanRequest, need: number, useFree: boolean, settings?: PublicPlanSettings): Promise<{ cart: CartPlace[]; free: boolean } | null> {
   const city = cityOf(req);
-  const need = Math.max(2, tourDays * PER_DAY[req.pace]);
+  const staff = settings ? picksFor(settings, req.destination || city) : [];
   const doc = await getCity(city).catch(() => null);
-  const names = doc ? pickPlaces(doc.places, req, need) : [...req.mustSee];
+  const names = [...new Set([...staff.map((p) => p.name), ...(doc ? pickPlaces(doc.places, req, need) : [...req.mustSee])])].slice(0, Math.max(need, staff.length));
   const known = names.length ? await getKnowledge(names, city).catch(() => ({}) as Awaited<ReturnType<typeof getKnowledge>>) : {};
   const cards = new Map((doc?.places ?? []).map((p) => [p.name, p]));
+  const starter = starterSpotsFor(req.destination || city);
   let cart: CartPlace[] = names.map((name, i) => {
     const k = known[name];
-    return { id: `k${i}`, name, stayMin: k?.typicalStayMin || cards.get(name)?.stayWeb || 60, ...(k?.lat != null && k.lng != null ? { lat: k.lat, lng: k.lng } : {}) };
+    const st = starter.find((x) => x.name === name);
+    const card = cards.get(name);
+    const xy = k?.lat != null && k.lng != null ? { lat: k.lat, lng: k.lng } : st ? { lat: st.lat, lng: st.lng } : {};
+    return { id: `k${i}`, name, stayMin: k?.typicalStayMin || (card ? bestStay(card) : 0) || st?.stay || defaultStay(name, card?.kind === "meal" ? undefined : card?.kind), ...xy, ...(card?.kind === "night" || st?.kind === "night" || NIGHT_NAME.test(name) ? { night: true } : {}) };
   });
   let free = false;
-  if (cart.length < need && useFree) {
-    const wiki = await wikiNearbyPlaces(city).catch(() => []);
-    const extra = wiki.filter((w) => !cart.some((c) => c.name === w.name)).slice(0, need - cart.length);
-    cart = [...cart, ...extra.map((w, i) => ({ id: `w${i}`, name: w.name, stayMin: 60, lat: w.lat, lng: w.lng }))];
+  const day = () => cart.filter((c) => !c.night).length;
+  if (day() < need && useFree) {
+    const extra = starter.filter((x) => forAutoCourse(x) && !cart.some((c) => samePlace(c, x)) && !req.mustSee.some((m) => m === x.name)).slice(0, need - day() + 2);
+    cart = [...cart, ...extra.map((x, i) => ({ id: `s${i}`, name: x.name, stayMin: x.stay, lat: x.lat, lng: x.lng, ...(x.kind === "night" ? { night: true } : {}) }))];
     free = extra.length > 0;
   }
-  if (cart.length < Math.ceil(need * 0.7)) return null;
+  if (day() < need && useFree) {
+    const wiki = await wikiNearbyPlaces(city).catch(() => []);
+    const extra = wiki.filter((w) => !cart.some((c) => samePlace(c, w))).slice(0, need - day());
+    cart = [...cart, ...extra.map((w, i) => ({ id: `w${i}`, name: w.name, stayMin: defaultStay(w.name), lat: w.lat, lng: w.lng, ...(NIGHT_NAME.test(w.name) ? { night: true } : {}) }))];
+    free = free || extra.length > 0;
+  }
+  if (day() < Math.ceil(need * 0.7)) return null;
   // 좌표 없는 곳은 무료 OpenStreetMap으로 (1초에 1번이라 많으면 6곳까지만)
   const missing = cart.filter((c) => c.lat == null).map((c) => c.name);
   if (missing.length) {
@@ -196,13 +235,15 @@ export async function buildPublicPlan(req: PublicPlanRequest, settings: PublicPl
   const flight = flightDaysRequest(input);
   const tourDays = flight ? flight.aiDays : req.days;
   const city = cityOf(req);
+  const windows = dayWindows(tourDays, flight?.flightDays);
+  const need = placesNeeded(windows, req.pace);
   const selfGuided = isSelfGuided(req.style);
   let source: PublicPlanResult["source"] = "knowledge";
   let days: DayPlan[] | null = null;
   // ① 지식 창고만으로 충분하면 AI 없이 (여러 도시 여행은 AI가 도시를 나눈다)
   if (req.cities.length <= 1) {
-    const c = await cartFor(req, tourDays, false).catch(() => null);
-    if (c) days = await scheduleCart(c.cart, city, tourDays, selfGuided).catch(() => null);
+    const c = await cartFor(req, need, false, settings).catch(() => null);
+    if (c) days = await scheduleCart(c.cart, city, windows, selfGuided).catch(() => null);
   }
   // ② AI — 고객 화면은 웹 조사를 건너뛰고, 40초 안에 못 만들면 ③으로
   if (!days && settings.aiFallback) {
@@ -223,14 +264,14 @@ export async function buildPublicPlan(req: PublicPlanRequest, settings: PublicPl
   }
   // ③ 무료 공개 데이터 — 지식 창고 + 위키백과 근처 장소
   if (!days) {
-    const c = await cartFor({ ...req, cities: [] }, tourDays, true).catch(() => null);
+    const c = await cartFor({ ...req, cities: [] }, need, true, settings).catch(() => null);
     if (!c) throw new Error("NO_KNOWLEDGE");
-    days = await scheduleCart(c.cart, city, tourDays, selfGuided);
+    days = await scheduleCart(c.cart, city, windows, selfGuided);
     source = c.free ? "free" : "knowledge";
   }
   const times = flightTimesFor(input);
   const wrapped = times ? withFlightDays(days, input, times) : days;
-  const finished = finishCourse(wrapped, input).days;
+  const finished = withEvenings(finishCourse(wrapped, input).days, selfGuided);
   return {
     days: compactDays(finished),
     source,
@@ -377,11 +418,14 @@ export function rankSpots(places: PlaceCard[], limit = 10): MustSpot[] {
  * "○○ 꼭 가볼 곳" — 지식 창고(한국 여행사·후기·우리 고객) → 없으면 위키백과 근처 명소. 좌표는 장소 지식·OpenStreetMap.
  * 7일 저장해 두고 다시 쓴다 (AI 없음).
  */
-export async function mustSeeSpots(destination: string, limit = 10): Promise<MustSpots> {
+export async function mustSeeSpots(destination: string, limit = 10, settings?: PublicPlanSettings): Promise<MustSpots> {
   const city = destination.split(/[,/]/)[0].trim();
   if (!city) return { city, center: null, spots: [], source: "none" };
-  return cached(
-    "public-spots-v1",
+  const staff: MustSpot[] = (settings ? picksFor(settings, destination) : []).map((p) => ({
+    name: p.name, area: "", kind: "sight", why: p.why || "담당자 추천", tips: [], stayMin: defaultStay(p.name), korean: true, staff: true, ...(p.photo ? { photo: p.photo } : {}),
+  }));
+  const base = await cached(
+    "public-spots-v2",
     { city, limit },
     7 * DAY,
     async () => {
@@ -389,11 +433,16 @@ export async function mustSeeSpots(destination: string, limit = 10): Promise<Mus
       let spots = rankSpots(doc?.places ?? [], limit);
       let source: MustSpots["source"] = spots.length ? "knowledge" : "none";
       const center = await geocode(city).catch(() => null);
+      if (spots.length < 6) {
+        const starter = starterSpotsFor(destination).filter((x) => !spots.some((s) => samePlace(s, x)));
+        if (starter.length && source === "none") source = "starter";
+        spots = [...spots, ...starter.slice(0, limit - spots.length).map((x) => ({ name: x.name, area: "", kind: x.kind, why: x.why, tips: x.stay >= 240 ? ["하루(반나절) 일정 — 상담 때 투어로 넣어 드려요"] : [], stayMin: x.stay, korean: true, lat: x.lat, lng: x.lng }))];
+      }
       if (spots.length < 4) {
         const wiki = await wikiNearbyPlaces(city).catch(() => []);
-        const extra = wiki.filter((w) => !spots.some((s) => s.name === w.name)).slice(0, Math.min(8, limit) - spots.length);
-        if (extra.length) source = spots.length ? source : "wiki";
-        spots = [...spots, ...extra.map((w) => ({ name: w.name, area: "", kind: "sight" as const, why: "현지 대표 명소 (공개 자료)", tips: [], stayMin: 60, korean: false, lat: w.lat, lng: w.lng }))];
+        const extra = wiki.filter((w) => !spots.some((s) => samePlace(s, w))).slice(0, Math.min(8, limit) - spots.length);
+        if (extra.length && source === "none") source = "wiki";
+        spots = [...spots, ...extra.map((w) => ({ name: w.name, area: "", kind: "sight" as const, why: "현지 대표 명소 (공개 자료)", tips: [], stayMin: defaultStay(w.name), korean: false, lat: w.lat, lng: w.lng }))];
       }
       const names = spots.filter((s) => s.lat == null).map((s) => s.name);
       if (names.length) {
@@ -409,6 +458,10 @@ export async function mustSeeSpots(destination: string, limit = 10): Promise<Mus
     },
     (v) => v.spots.length > 0,
   );
+  if (staff.length === 0) return base;
+  // 직원이 고른 곳이 맨 앞 (좌표는 같은 이름의 장소에서)
+  const merged = [...staff.map((p) => ({ ...p, ...(base.spots.find((b) => samePlace(b, p)) ? { lat: base.spots.find((b) => samePlace(b, p))!.lat, lng: base.spots.find((b) => samePlace(b, p))!.lng } : {}) })), ...base.spots.filter((b) => !staff.some((p) => samePlace(b, p)))].slice(0, Math.max(limit, staff.length));
+  return { ...base, spots: merged, source: "staff" };
 }
 
 /** 기간별 추천 코스 — 지식 창고의 인기 코스 묶음 (다른 여행사·후기에서 함께 도는 곳) */

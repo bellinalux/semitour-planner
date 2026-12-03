@@ -92,6 +92,8 @@ export function BookingsMenu({ draftFromQuote, author, companyName = "", cancelP
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const [openSignal, setOpenSignal] = useState(0);
+  /** 웹 견적 요청 중 아직 "접수" 상태인 수 (버튼 숫자) */
+  const [newCount, setNewCount] = useState(0);
   const open = () => {
     setMessage(null);
     setEditing(null);
@@ -202,6 +204,11 @@ export function BookingsMenu({ draftFromQuote, author, companyName = "", cancelP
       <button type="button" onClick={open} className={buttonClassName} aria-haspopup="dialog">
         <CalendarCheck className="h-3.5 w-3.5" aria-hidden />
         <span>예약 관리</span>
+        {newCount > 0 && (
+          <b className="ml-0.5 rounded-full bg-rose-600 px-1.5 text-[10px] leading-4 text-white" aria-label={`새 웹 요청 ${newCount}건`}>
+            {newCount}
+          </b>
+        )}
       </button>
 
       <dialog
@@ -239,6 +246,7 @@ export function BookingsMenu({ draftFromQuote, author, companyName = "", cancelP
             {onFillInput && (
               <InquiryInbox
                 openSignal={openSignal}
+                onCount={setNewCount}
                 companyName={companyName}
                 onMakeBooking={bookingFromInquiry}
                 onFillInput={(patch) => {

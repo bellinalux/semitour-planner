@@ -39,7 +39,16 @@ export const inquirySchema = z.object({
 });
 export type InquiryInput = z.infer<typeof inquirySchema>;
 
+/** 처리 상태 — 접수 → 연락함 → 견적 보냄 → 예약 확정 / 종료 (확정·종료는 처리 완료로 본다) */
+export const INQUIRY_STATUS = ["new", "contacted", "quoted", "booked", "closed"] as const;
+export type InquiryStatus = (typeof INQUIRY_STATUS)[number];
+export const INQUIRY_STATUS_LABEL: Record<InquiryStatus, string> = { new: "접수", contacted: "연락함", quoted: "견적 보냄", booked: "예약 확정", closed: "종료" };
+export const statusOf = (q: { status?: InquiryStatus; done: boolean }): InquiryStatus => q.status ?? (q.done ? "closed" : "new");
+/** 연락처가 이메일이면 그 주소 (접수 확인 메일용) */
+export const emailOf = (contact: string): string => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.trim()) ? contact.trim() : "");
+
 export interface Inquiry extends Omit<InquiryInput, "website" | "plan"> {
+  status?: InquiryStatus;
   /** 고객이 만든 코스 (날짜별 일정) */
   planDays?: DayPlan[];
   planCities?: { name: string; nights: number }[];

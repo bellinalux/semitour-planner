@@ -26,6 +26,7 @@ export async function GET() {
       notice: settings.notice,
       showPrice: settings.showPrice,
       priceTable: settings.showPrice ? settings.priceTable : [],
+      defaultPrice: settings.showPrice ? settings.defaultPrice : "",
       turnstileSiteKey: turnstileSiteKey(),
       company,
     },

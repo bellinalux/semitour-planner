@@ -4,8 +4,8 @@
 import { z } from "zod";
 import { DEFAULT_INPUT } from "@/lib/defaults";
 import { routeInfo } from "@/lib/flightPlan";
-import { formatClock, parseClock } from "@/lib/dayLoad";
-import type { DayPlan, FlightOption, TripInput } from "@/types";
+import { dayTourStart, formatClock, parseClock, walkTimeline } from "@/lib/dayLoad";
+import type { DayPlan, FlightOption, ItineraryItem, TripInput } from "@/types";
 
 export const THEME_IDS = ["food", "history", "nature", "shopping", "photo", "activity", "local"] as const;
 export const THEME_LABEL: Record<(typeof THEME_IDS)[number], string> = {
@@ -98,6 +98,12 @@ export interface PublicPlanSettings {
   notice: string;
   /** 새 견적 요청 알림 이메일 (RESEND_API_KEY가 있어야 보냄) */
   notifyEmail: string;
+  /** 경비 표에 맞는 줄이 없을 때 보여 줄 기본 문구 (예: "1인 59만 원~ · 상담 후 확정") */
+  defaultPrice: string;
+  /** 직원이 고른 "꼭 가볼 곳" — 여행지 글자가 들어 있으면 지식 창고·기본 명소표보다 먼저 */
+  picks: { match: string; name: string; why: string; photo: string }[];
+  /** 견적 요청 고객에게 접수 확인 메일 보내기 (고객이 이메일을 적었을 때) */
+  confirmEmail: boolean;
 }
 
 export const DEFAULT_PUBLIC_SETTINGS: PublicPlanSettings = {
@@ -109,6 +115,9 @@ export const DEFAULT_PUBLIC_SETTINGS: PublicPlanSettings = {
   priceTable: [],
   notice: "",
   notifyEmail: "",
+  defaultPrice: "",
+  picks: [],
+  confirmEmail: true,
 };
 
 export function normalizePublicSettings(raw: unknown): PublicPlanSettings {
@@ -128,14 +137,34 @@ export function normalizePublicSettings(raw: unknown): PublicPlanSettings {
       : [],
     notice: typeof s.notice === "string" ? s.notice.slice(0, 300) : "",
     notifyEmail: typeof s.notifyEmail === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.notifyEmail.trim()) ? s.notifyEmail.trim().slice(0, 120) : "",
+    defaultPrice: typeof s.defaultPrice === "string" ? s.defaultPrice.trim().slice(0, 120) : "",
+    picks: Array.isArray(s.picks)
+      ? s.picks
+          .filter((x) => x && typeof x.match === "string" && typeof x.name === "string" && x.match.trim() && x.name.trim())
+          .slice(0, 200)
+          .map((x) => ({ match: x.match.trim().slice(0, 40), name: x.name.trim().slice(0, 60), why: typeof x.why === "string" ? x.why.trim().slice(0, 80) : "", photo: typeof x.photo === "string" && /^https:\/\/\S+$/.test(x.photo.trim()) ? x.photo.trim().slice(0, 300) : "" }))
+      : [],
+    confirmEmail: s.confirmEmail !== false,
   };
 }
 
+/** 관리자 "꼭 가볼 곳" 한 줄 — "후쿠오카 | 다자이후 텐만구 | 학문의 신 신사 | https://사진 주소" (설명·사진은 선택) */
+export function parsePickLine(line: string): PublicPlanSettings["picks"][number] | null {
+  const [match, name, why = "", photo = ""] = line.split("|").map((x) => x.trim());
+  if (!match || !name) return null;
+  return { match, name, why, photo: /^https:\/\/\S+$/.test(photo) ? photo : "" };
+}
+
+/** 여행지에 맞는 직원 추천 장소 (적은 순서대로) */
+export function picksFor(settings: Pick<PublicPlanSettings, "picks">, destination: string): PublicPlanSettings["picks"] {
+  return settings.picks.filter((p) => destination.includes(p.match));
+}
+
 /** 여행지(와 여행 방식)에 맞는 경비 안내 — 방식이 적힌 줄이 먼저, 없으면 방식 없는 줄 (표시 설정이 켜져 있을 때만) */
-export function priceNoteFor(settings: Pick<PublicPlanSettings, "showPrice" | "priceTable">, destination: string, style?: TravelStyle): string {
+export function priceNoteFor(settings: Pick<PublicPlanSettings, "showPrice" | "priceTable"> & { defaultPrice?: string }, destination: string, style?: TravelStyle): string {
   if (!settings.showPrice) return "";
   const hits = settings.priceTable.filter((p) => destination.includes(p.match));
-  return (style ? hits.find((p) => p.style === style) : undefined)?.text ?? hits.find((p) => !p.style)?.text ?? "";
+  return (style ? hits.find((p) => p.style === style) : undefined)?.text ?? hits.find((p) => !p.style)?.text ?? ("defaultPrice" in settings ? (settings.defaultPrice ?? "") : "");
 }
 
 /** 관리자 경비 표 한 줄 "후쿠오카 | 항공+호텔만 | 1인 35만~" 또는 "후쿠오카 | 1인 69만~" */
@@ -228,6 +257,9 @@ export interface MustSpot {
   stayMin: number;
   /** 한국 여행사 일정에 자주 들어가거나 우리 고객이 좋아한 곳 */
   korean: boolean;
+  /** 직원이 고른 곳 */
+  staff?: boolean;
+  photo?: string;
   lat?: number;
   lng?: number;
 }
@@ -236,5 +268,120 @@ export interface MustSpots {
   /** 도심(가는 방법 기준점) */
   center: { lat: number; lng: number } | null;
   spots: MustSpot[];
-  source: "knowledge" | "wiki" | "none";
+  source: "staff" | "knowledge" | "starter" | "wiki" | "none";
+}
+
+/** 하루 관광 창 — 시작 시각과 쓸 수 있는 관광 시간(분, 점심 1시간 뺀 값), 점심을 넣을지 */
+export interface DayWindow {
+  start: string;
+  minutes: number;
+  lunch: boolean;
+}
+const clockMin = (t: string) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(t);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+};
+const clockStr = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+/**
+ * 날마다 관광할 수 있는 시간 — 도착일은 공항에서 나온 뒤부터, 출국일은 체크아웃(09:30) 뒤부터 공항 갈 시각까지, 나머지는 09:00~18:30.
+ * 점심은 11:30~13:30에 걸치는 날만 넣는다.
+ */
+export function dayWindows(n: number, f?: { arrivalStart?: string; departureEnd?: string; departureDay?: number } | null): DayWindow[] {
+  const DAY_START = 9 * 60;
+  const DAY_END = 18 * 60 + 30;
+  return Array.from({ length: n }, (_, i) => {
+    let start = DAY_START;
+    let end = DAY_END;
+    const a = i === 0 && f?.arrivalStart ? clockMin(f.arrivalStart) : null;
+    if (a !== null) start = Math.max(start, a);
+    const lastIdx = (f?.departureDay ?? n) - 1;
+    const d = i === lastIdx && f?.departureEnd ? clockMin(f.departureEnd) : null;
+    if (d !== null) {
+      if (i > 0) start = Math.max(start, 9 * 60 + 30);
+      end = Math.min(end, d);
+    }
+    const lunch = start <= 13 * 60 + 30 && end >= 12 * 60 + 30;
+    const minutes = Math.max(0, end - start - (lunch ? 60 : 0));
+    return { start: clockStr(start), minutes, lunch };
+  });
+}
+
+/**
+ * 저녁·숙소 줄 채우기 (고객 코스) — 출국일이 아닌 날에 저녁이 없으면 숙소 줄 앞에(없으면 끝에) 저녁을 넣고,
+ * 그날 관광이 일찍 끝나면 18:00으로 맞춘다. 숙소 줄이 없는 가운데 날은 "숙소 휴식"을 붙인다.
+ */
+export function withEvenings(days: DayPlan[], selfGuided: boolean): DayPlan[] {
+  return days.map((d, idx) => {
+    const isDeparture = d.items.some((i) => i.type === "flight" && /출발/.test(i.name) && idx > 0) || d.items.some((i) => i.type === "transfer" && /공항 이동/.test(i.name));
+    if (isDeparture || d.items.length === 0 || !(d.overnightCity ?? "").trim()) return d;
+    // 끝의 숙소·저녁 명소 줄 앞이 저녁 자리 (그 사이 "자유시간"은 저녁 시각으로 대신한다)
+    let items = d.items.slice();
+    let at = items.length;
+    while (at > 0 && (items[at - 1].type === "hotel" || items[at - 1].id.startsWith("night-") || items[at - 1].type === "free_time")) at--;
+    items = [...items.slice(0, at), ...items.slice(at).filter((i) => i.type !== "free_time")];
+    const hasDinner = items.some((i) => i.type === "meal" && (i.mealSlot === "dinner" || /저녁|석식/.test(i.name)));
+    if (!hasDinner) {
+      const prev = items[at - 1];
+      const times = walkTimeline(items, dayTourStart(d));
+      const slot = prev ? times.find((t) => t.item === prev) : undefined;
+      const free = slot ? slot.end + Math.max(0, prev.travelMinutesToNext ?? 0) : null;
+      const early = free !== null && free < 17 * 60 + 30;
+      const block: ItineraryItem[] = [];
+      // 오후가 많이 비면 자유시간으로 보여 준다 (쇼핑·카페·숙소 휴식)
+      if (early && free! < 16 * 60 + 30)
+        block.push({ id: `free-${d.day}`, type: "free_time", name: "자유시간 (쇼핑·카페·숙소 휴식)", description: "", stayMinutes: Math.round((17 * 60 + 45 - free!) / 10) * 10, travelMinutesToNext: 15, entryFee: 0, mealCost: 0, isEstimated: true });
+      block.push({
+        id: `dinner-${d.day}`,
+        type: "meal",
+        mealSlot: "dinner",
+        name: selfGuided ? "저녁 (자유식 · 근처 맛집)" : "저녁 식사 (현지식)",
+        description: "",
+        stayMinutes: 60,
+        travelMinutesToNext: 15,
+        entryFee: 0,
+        mealCost: 0,
+        isEstimated: true,
+        ...(early ? { fixedTime: "18:00" } : {}),
+      });
+      items.splice(at, 0, ...block);
+    }
+    if (!items.some((i) => i.type === "hotel")) {
+      items.push({ id: `rest-${d.day}`, type: "hotel", name: "숙소 휴식", description: `${d.overnightCity} 숙소`, stayMinutes: 0, travelMinutesToNext: 0, entryFee: 0, mealCost: 0, isEstimated: true });
+    }
+    return { ...d, items };
+  });
+}
+
+/**
+ * 점심 자리 맞추기 — 점심이 13:30보다 늦게 시작하면 11:30 이후 처음 시작하는 관광 앞으로 당긴다 (코스 엔진이 동선을 우선해 늦게 둔 경우).
+ */
+export function placeLunch(d: DayPlan): DayPlan {
+  const li = d.items.findIndex((i) => i.type === "meal" && i.mealSlot === "lunch");
+  if (li < 0) return d;
+  const slots = walkTimeline(d.items, dayTourStart(d));
+  const at = slots.find((s) => s.item === d.items[li])?.start ?? 0;
+  if (at <= 13 * 60 + 30) return d;
+  const lunch = d.items[li];
+  const rest = d.items.filter((_, k) => k !== li);
+  const restSlots = walkTimeline(rest, dayTourStart(d));
+  let pos = restSlots.findIndex((s) => s.item.type !== "flight" && s.item.type !== "hotel" && s.start >= 11 * 60 + 30);
+  if (pos < 0) return d;
+  // 첫 관광 앞이면 그 하나는 먼저 보고 점심
+  if (pos === 0 || rest.slice(0, pos).every((i) => i.type === "flight" || i.type === "hotel")) pos += 1;
+  if (pos > rest.length) return d;
+  const items = [...rest.slice(0, pos), lunch, ...rest.slice(pos)];
+  return { ...d, items };
+}
+
+/**
+ * 방식별 포함·불포함 — 고객이 고른 "맡길 것"이 포함, 나머지는 불포함(고객이 직접).
+ * 셀프 방식은 현지 교통비·입장료가 개인 부담이라는 것을 함께 적는다.
+ */
+export function coverage(style: TravelStyle, services: ServiceId[]): { inc: string[]; exc: string[] } {
+  const inc = SERVICE_IDS.filter((x) => services.includes(x)).map((x) => SERVICE_LABEL[x]);
+  const exc = SERVICE_IDS.filter((x) => !services.includes(x)).map((x) => SERVICE_LABEL[x]);
+  if (STYLES[style].guided) inc.push("일정표의 관광 입장료");
+  else exc.push("현지 교통비·입장료 (직접 결제)");
+  exc.push("개인 경비·선택 관광");
+  return { inc, exc };
 }
