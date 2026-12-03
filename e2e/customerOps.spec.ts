@@ -134,11 +134,21 @@ test("웹 견적 요청: 고객이 /q에서 남긴 요청이 예약 관리에 �
   await expect(form.getByText("요청을 받았습니다. 곧 연락드리겠습니다!")).toBeVisible();
 
   await page.goto("/");
-  await page.getByRole("button", { name: "예약 관리" }).click();
+  // 새 요청 수가 예약 관리 버튼에 보인다
+  await expect(page.getByLabel(/^새 웹 요청 \d+건$/)).toBeVisible();
+  await page.getByRole("button", { name: /예약 관리/ }).click();
   const dlg = page.getByRole("dialog", { name: "예약 관리" });
   const inbox = dlg.getByRole("region", { name: "웹 견적 요청" });
   const row = inbox.getByRole("listitem").filter({ hasText: name });
   await expect(row).toContainText("나트랑");
+  // 처리 상태 — 접수 → 연락함 (다시 열어도 남는다)
+  const status = row.getByLabel(`${name} 처리 상태`);
+  await expect(status).toHaveValue("new");
+  await status.selectOption("contacted");
+  await expect(inbox).toContainText(/진행 중 \d+건/);
+  await page.reload();
+  await page.getByRole("button", { name: /예약 관리/ }).click();
+  await expect(row.getByLabel(`${name} 처리 상태`)).toHaveValue("contacted");
   await row.getByRole("button", { name: "입력에 채우기" }).click();
   // 창이 닫히고 입력 화면으로
   await expect(dlg).toBeHidden();

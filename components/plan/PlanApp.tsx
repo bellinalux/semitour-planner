@@ -5,8 +5,8 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { PlaybackMap, type PlaybackPoint } from "@/components/plan/PlaybackMap";
 import { parseClock } from "@/lib/dayLoad";
 import { dayTimes, isTourItem, lightenDay, moveItem, planSummary, removeItem, swapItem, transitLink, transportOptions } from "@/lib/planEdit";
-import { COMPANION_LABEL, DEFAULT_STYLE, isSelfGuided, PACE_LABEL, priceNoteFor, SERVICE_IDS, SERVICE_LABEL, STYLE_IDS, STYLES, THEME_IDS, THEME_LABEL, type MustSpot, type PublicPlanRequest, type PublicPlanResult, type ServiceId, type TravelStyle } from "@/lib/publicPlan";
-import { dayLegs, hotelAreas, passAdvice } from "@/lib/selfGuide";
+import { COMPANION_LABEL, coverage, DEFAULT_STYLE, isSelfGuided, PACE_LABEL, priceNoteFor, SERVICE_IDS, SERVICE_LABEL, STYLE_IDS, STYLES, THEME_IDS, THEME_LABEL, type MustSpot, type PublicPlanRequest, type PublicPlanResult, type ServiceId, type TravelStyle } from "@/lib/publicPlan";
+import { airportAccess, dayLegs, hotelAreas, nextDayMarks, passAdvice } from "@/lib/selfGuide";
 import { AskUs } from "./AskUs";
 import { MustSee } from "./MustSee";
 import type { DayPlan, ItineraryItem } from "@/types";
@@ -16,6 +16,7 @@ interface Config {
   notice: string;
   showPrice: boolean;
   priceTable: { match: string; text: string }[];
+  defaultPrice?: string;
   turnstileSiteKey: string;
   company: { name: string; logo: string; color: string; phone: string; email: string };
 }
@@ -524,7 +525,11 @@ export function PlanApp({ embed = false, initial, saved }: { embed?: boolean; in
             </p>
             <p>
               <span className="block text-[10.5px] text-slate-500">예상 경비</span>
-              {price || "견적 받기로 정확히"}
+              {price || (
+                <a href="#plan-ask" className="font-semibold underline underline-offset-2" style={{ color }}>
+                  항목별 가격 받기
+                </a>
+              )}
             </p>
           </div>
           {result.note && <p className="text-[11px] text-slate-500">{result.note}</p>}
@@ -539,6 +544,21 @@ export function PlanApp({ embed = false, initial, saved }: { embed?: boolean; in
             ))}
             {tourDays.length > 0 && <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">가이드 투어 {tourDays.length}일</span>}
           </p>
+          {(() => {
+            const c = coverage(style, services);
+            return (
+              <div aria-label="포함·불포함" className="grid grid-cols-2 gap-2 rounded-lg border border-slate-200 p-2 text-[11px]">
+                <div>
+                  <b className="text-emerald-700">✔ 우리가 해 드리는 것</b>
+                  <ul className="mt-0.5 space-y-0.5 text-slate-700">{c.inc.length ? c.inc.map((x) => <li key={x}>{x}</li>) : <li className="text-slate-400">고른 것이 없어요</li>}</ul>
+                </div>
+                <div>
+                  <b className="text-slate-500">✘ 직접 하시는 것</b>
+                  <ul className="mt-0.5 space-y-0.5 text-slate-500">{c.exc.map((x) => <li key={x}>{x}</li>)}</ul>
+                </div>
+              </div>
+            );
+          })()}
           {travelers >= 8 && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">{travelers}명이면 단체 견적으로 더 저렴할 수 있어요 — 견적을 요청하시면 단체 요금으로 안내해 드립니다.</p>}
           {selfGuided && (
             <section aria-label="자유여행 준비" className="space-y-1 rounded-xl bg-sky-50 p-3 text-xs text-slate-700">
@@ -575,13 +595,14 @@ export function PlanApp({ embed = false, initial, saved }: { embed?: boolean; in
 
           {days.map((d) => {
             const times = dayTimes(d);
+            const plusOne = nextDayMarks(d.items, times);
             return (
               <article key={d.day} id={`plan-day-${d.day}`} className="space-y-1.5 rounded-xl border border-slate-200 p-3">
-                <header className="flex items-center gap-2">
+                <header className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <b className="text-slate-900">DAY {d.day}</b>
                   <span className="text-xs text-slate-500">{d.overnightCity}</span>
                   {tourDays.includes(d.day) && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10.5px] font-semibold text-amber-800">가이드 투어</span>}
-                  <span className="ml-auto flex items-center gap-2">
+                  <span className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 sm:ml-auto sm:w-auto">
                     {style === "free_tour" && (
                       <button type="button" aria-pressed={tourDays.includes(d.day)} onClick={() => setTourDays((cur) => (cur.includes(d.day) ? cur.filter((x) => x !== d.day) : [...cur, d.day].sort((a, b) => a - b)))} className="text-[11px] font-semibold text-amber-700 underline underline-offset-2">
                         {tourDays.includes(d.day) ? "셀프로 되돌리기" : "이 날 가이드 투어로"}
@@ -620,13 +641,16 @@ export function PlanApp({ embed = false, initial, saved }: { embed?: boolean; in
                     return (
                     <Fragment key={i.id}>
                     <li className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-1 py-1 hover:bg-slate-50">
-                      <span className="w-11 shrink-0 tabular-nums text-xs text-slate-500">{times.get(i.id) ?? ""}</span>
-                      <span className={`flex-1 ${isTourItem(i) ? "font-medium text-slate-900" : "text-slate-600"}`}>
+                      <span className="w-11 shrink-0 tabular-nums text-xs text-slate-500">
+                        {times.get(i.id) ?? ""}
+                        {plusOne.has(i.id) && <sup className="ml-0.5 text-[9px] font-semibold text-rose-600" title="다음날">+1</sup>}
+                      </span>
+                      <span className={`min-w-0 flex-1 ${isTourItem(i) ? "font-medium text-slate-900" : "text-slate-600"}`}>
                         {i.name}
-                        {isTourItem(i) && i.stayMinutes > 0 && <span className="ml-1 text-[11px] text-slate-400">약 {i.stayMinutes}분</span>}
+                        {isTourItem(i) && i.stayMinutes > 0 && <span className="ml-1 whitespace-nowrap text-[11px] font-normal text-slate-400">약 {i.stayMinutes}분</span>}
                       </span>
                       {isTourItem(i) && (
-                        <span className="flex items-center gap-1 text-[11px]">
+                        <span className="flex w-full items-center gap-1 pl-[3.25rem] text-[11px] sm:w-auto sm:pl-0">
                           <button type="button" onClick={() => setDays((cur) => removeItem(cur, i.id))} className="rounded border border-slate-200 px-1.5 py-0.5 text-slate-600 hover:border-rose-300" aria-label={`${i.name} 빼기`}>
                             빼기
                           </button>
@@ -653,6 +677,9 @@ export function PlanApp({ embed = false, initial, saved }: { embed?: boolean; in
                         </span>
                       )}
                     </li>
+                    {i.id === "fl-out-arr" && (
+                      <li className="pl-12 text-[11px] text-sky-800">↓ {airportAccess(destination, !selfGuided || services.includes("transfer"))}</li>
+                    )}
                     {leg && (
                       <li className="pl-12 text-[11px] text-sky-800">
                         ↓ {leg.hint.text}

@@ -4,9 +4,27 @@
  * "우리에게 요청하기" — 항공권·호텔·유심 등을 눌러 항목별로 짧게 적고 [견적 요청]/[예약 요청].
  * 코스를 안 만들어도 쓸 수 있고, 만든 코스가 있으면 "코스도 함께 보내기".
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { SERVICE_IDS, SERVICE_LABEL, type ServiceId } from "@/lib/publicPlan";
 import { ASK_FIELDS, ASK_ICON, ASK_KIND_LABEL, type ServiceRequest } from "@/lib/serviceRequest";
+
+/** 적던 요청 (이 브라우저에만 — 닫았다 와도 이어서). 동의 체크는 저장하지 않는다 */
+const DRAFT_KEY = "semitour-plan:ask-draft:v1";
+interface Draft {
+  picked: ServiceId[];
+  details: Partial<Record<ServiceId, Record<string, string>>>;
+  who: { name: string; contact: string; how: string; when: string; note: string };
+}
+function loadDraft(): Draft | null {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    if (!raw) return null;
+    const d = JSON.parse(raw) as Draft;
+    return Array.isArray(d.picked) ? { ...d, picked: d.picked.filter((x) => (SERVICE_IDS as readonly string[]).includes(x)) } : null;
+  } catch {
+    return null;
+  }
+}
 
 const field = "w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs focus:border-indigo-500 focus:outline-none";
 
@@ -63,6 +81,28 @@ export function AskUs({
   const [details, setDetails] = useState<Partial<Record<ServiceId, Record<string, string>>>>({});
   const [who, setWho] = useState({ name: initial.name, contact: initial.phone, how: "카카오톡", when: "", note: "", consent: false, withPlan: true });
   const [state, setState] = useState<{ busy: boolean; sent: "" | ServiceRequest["kind"]; error: string }>({ busy: false, sent: "", error: "" });
+  const [restored, setRestored] = useState(false);
+
+  // 적던 요청 불러오기 (처음 한 번) — 저장소를 못 쓰면 그냥 빈 칸
+  useEffect(() => {
+    const d = loadDraft();
+    if (d && d.picked.length > 0) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- 브라우저 저장소는 마운트 뒤에만 읽는다
+      setPicked(d.picked);
+      setDetails(d.details ?? {});
+      setWho((w) => ({ ...w, ...d.who, name: d.who?.name || w.name, contact: d.who?.contact || w.contact }));
+      setRestored(true);
+    }
+  }, []);
+  // 적는 대로 저장 (보낸 뒤에는 지운다)
+  useEffect(() => {
+    try {
+      if (state.sent || picked.length === 0) localStorage.removeItem(DRAFT_KEY);
+      else localStorage.setItem(DRAFT_KEY, JSON.stringify({ picked, details, who: { name: who.name, contact: who.contact, how: who.how, when: who.when, note: who.note } } satisfies Draft));
+    } catch {
+      /* 저장 못 해도 화면은 그대로 */
+    }
+  }, [picked, details, who.name, who.contact, who.how, who.when, who.note, state.sent]);
 
   const toggle = (id: ServiceId) => {
     if (picked.includes(id)) setPicked((cur) => cur.filter((x) => x !== id));
@@ -95,6 +135,14 @@ export function AskUs({
     <section id="plan-ask" aria-label="우리에게 요청하기" className="scroll-mt-4 space-y-2 rounded-xl border-2 p-3 print:hidden" style={{ borderColor: color }}>
       <header>
         <h2 className="text-sm font-bold text-slate-900">🧾 우리에게 요청하기</h2>
+        {restored && picked.length > 0 && !state.sent && (
+          <p className="text-[11px] text-emerald-700">
+            적던 요청을 불러왔어요.{" "}
+            <button type="button" className="underline" onClick={() => { setPicked([]); setDetails({}); setRestored(false); }}>
+              처음부터 다시
+            </button>
+          </p>
+        )}
         <p className="text-[11px] text-slate-500">필요한 것만 누르세요 — 코스를 만들지 않아도 됩니다. 누른 항목만 짧게 적으면 담당자가 연락드립니다.</p>
       </header>
       <div className="flex flex-wrap gap-1.5">

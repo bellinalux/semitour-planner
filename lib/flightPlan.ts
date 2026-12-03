@@ -226,6 +226,17 @@ function departureMeeting(t: FlightTimes, content: ItineraryItem[]): string {
  *  - 출국일: 호텔 체크아웃 → AI가 짠 관광 → 공항 이동 → 귀국편(출발 시각 고정)
  *  - 심야 귀국편: 마지막 전날 끝에 공항 이동, 마지막 날은 귀국편만
  */
+/** 도착 시각이 출발보다 이르면 자정을 넘긴 것 — "(다음날)" */
+function nextDayNote(dep: string, arr: string): string {
+  const m = (x: string) => {
+    const r = /^(\d{1,2}):(\d{2})$/.exec(x);
+    return r ? Number(r[1]) * 60 + Number(r[2]) : null;
+  };
+  const a = m(dep);
+  const b = m(arr);
+  return a !== null && b !== null && b < a ? " (다음날)" : "";
+}
+
 export function withFlightDays(aiDays: DayPlan[], input: Pick<TripInput, "originCity" | "destination" | "days">, t: FlightTimes): DayPlan[] {
   if (aiDays.length === 0) return aiDays;
   const days = aiDays.map((d) => ({ ...d }));
@@ -245,7 +256,7 @@ export function withFlightDays(aiDays: DayPlan[], input: Pick<TripInput, "origin
     hotelLeadMinutes: 0,
     theme: first.theme || "출국 · 도착",
     items: [
-      base("fl-out-dep", "flight", `${t.originAirport} 출발`, `${t.outboundDepart} 출발 → 현지 ${t.arrive} 도착 (비행 약 ${hm(t.outboundGapMin)})${estimatedNote(t)}`, 0, t.outboundGapMin),
+      base("fl-out-dep", "flight", `${t.originAirport} 출발`, `${t.outboundDepart} 출발 → 현지 ${t.arrive} 도착${nextDayNote(t.outboundDepart, t.arrive)} (비행 약 ${hm(t.outboundGapMin)})${estimatedNote(t)}`, 0, t.outboundGapMin),
       base("fl-out-arr", "flight", `${t.destAirport} 도착`, `입국 심사·수하물 찾기 → 가이드 미팅, 시내 이동 약 ${ARRIVAL_TRANSFER_MIN}분`, ARRIVAL_PROCESS_MIN, ARRIVAL_TRANSFER_MIN),
       ...arrivalContent.map((i) => (i === lastArrival ? { ...i, travelMinutesToNext: i.travelMinutesToNext ?? 20 } : i)),
       base("fl-out-hotel", "hotel", "호텔 체크인", arrivalContent.length > 0 ? "관광 뒤 호텔 체크인 · 휴식" : "호텔 체크인 · 휴식"),
@@ -258,7 +269,7 @@ export function withFlightDays(aiDays: DayPlan[], input: Pick<TripInput, "origin
   const depContent = depIdx === 0 ? [] : contentItems(depDay);
   const toAirport = base("fl-ret-transfer", "transfer", `${t.returnDepartAirport} 공항 이동`, `출발 3시간 전 공항 도착 · 단체 탑승 수속 (이동 약 ${AIRPORT_TRANSFER_MIN}분)`, 0, AIRPORT_TRANSFER_MIN);
   const returnFlights = [
-    { ...base("fl-ret-dep", "flight", `${t.returnDepartAirport} 출발`, `${t.returnDepart} 출발 → ${t.returnArriveAirport} ${t.returnArrive} 도착${estimatedNote(t)}`, 0, t.returnGapMin), fixedTime: t.returnDepart },
+    { ...base("fl-ret-dep", "flight", `${t.returnDepartAirport} 출발`, `${t.returnDepart} 출발 → ${t.returnArriveAirport} ${t.returnArrive} 도착${nextDayNote(t.returnDepart, t.returnArrive)}${estimatedNote(t)}`, 0, t.returnGapMin), fixedTime: t.returnDepart },
     base("fl-ret-arr", "flight", `${t.returnArriveAirport} 도착`, "한국 도착 · 해산"),
   ];
   const checkout = base("fl-ret-checkout", "hotel", "호텔 체크아웃", depContent.length > 0 ? "짐은 차량에 싣고 관광" : "", 0, 20);

@@ -27,7 +27,7 @@ import { normalizePublicSettings, publicPlanRequestSchema } from "@/lib/publicPl
 import { recordServerEvent } from "@/lib/server/errorLog";
 import { buildPublicPlan, cachedPublicPlan } from "@/lib/server/publicPlan";
 
-const req = (dest: string) => publicPlanRequestSchema.parse({ destination: `${dest}-${Date.now()}-${Math.random()}`, nights: 1, days: 1 });
+const req = (dest: string) => publicPlanRequestSchema.parse({ destination: `시험${dest.length}-${Date.now()}-${Math.random()}`, nights: 1, days: 1 });
 const W = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `명소${i}`, lat: 16.05 + i * 0.01, lng: 108.2 + i * 0.01 }));
 
 beforeEach(() => {
@@ -72,5 +72,13 @@ describe("느리거나 실패하면 무료 기본 코스로", () => {
     expect((await buildPublicPlan(req("다낭"), normalizePublicSettings({ aiFallback: false }))).source).toBe("free");
     wiki.places = [];
     await expect(buildPublicPlan(req("없는곳"), normalizePublicSettings({ aiFallback: false }))).rejects.toThrow("NO_KNOWLEDGE");
+  });
+  it("주요 여행지는 기본 명소표로 (위키백과 없이도) — 체크아웃 먼저, 점심·저녁 줄", async () => {
+    const r = await buildPublicPlan(publicPlanRequestSchema.parse({ destination: "후쿠오카", nights: 2, days: 3 }), normalizePublicSettings({ aiFallback: false }));
+    expect(r.source).toBe("free");
+    const names = r.days.flatMap((d) => d.items).map((i) => i.name);
+    expect(names.some((n) => ["오호리 공원", "구시다 신사", "캐널시티 하카타", "후쿠오카 타워"].includes(n))).toBe(true);
+    expect(r.days.at(-1)!.items.find((i) => i.type !== "flight")?.name).toBe("호텔 체크아웃");
+    expect(r.days[1].items.some((i) => i.mealSlot === "dinner")).toBe(true);
   });
 });
