@@ -69,13 +69,13 @@ export function TripBasicsSection({ input, onChange, courseFile, onCourseFileCha
     >
       <div className="space-y-4">
         <ModeSwitch value={input.mode} onChange={(mode) => onChange({ mode })} />
-        <TripScopeSwitch value={input.tripScope} onChange={(tripScope) => onChange({ tripScope })} />
-        <PackageKindFields input={input} onChange={onChange} />
-        <CompanyTemplates input={input} onChange={onChange} />
-
+        {/* 업체 코스·견적을 고르면 원문·파일 올리기를 바로 아래에 (운영 방식·등급 목록에 밀려 안 보이던 것) */}
         {isPaste && (
           <CoursePasteField value={input.courseText} onChange={(courseText) => onChange({ courseText })} file={courseFile} onFileChange={onCourseFileChange} />
         )}
+        <TripScopeSwitch value={input.tripScope} onChange={(tripScope) => onChange({ tripScope })} />
+        <PackageKindFields input={input} onChange={onChange} />
+        <CompanyTemplates input={input} onChange={onChange} />
 
         <TextField
           id="destination"
