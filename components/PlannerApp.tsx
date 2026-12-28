@@ -27,6 +27,7 @@ import { AccountMenu } from "@/components/layout/AccountMenu";
 import { FeedbackButton } from "@/components/layout/FeedbackButton";
 import { BookingsMenu } from "@/components/layout/BookingsMenu";
 import { DayTourMenu } from "@/components/daytour/DayTourMenu";
+import { ManualQuoteMenu } from "@/components/manualquote/ManualQuoteMenu";
 import { MoreMenu } from "@/components/layout/MoreMenu";
 import { WelcomeGuide } from "@/components/layout/WelcomeGuide";
 import { CommandPalette, plannerCommands } from "@/components/layout/CommandPalette";
@@ -661,6 +662,15 @@ export function PlannerApp() {
             />
             <AccountMenu />
             <MoreMenu attention={missingLegalFields(company).length > 0}>
+              <ManualQuoteMenu
+                company={company}
+                seed={() => ({
+                  customer: input.customerName,
+                  destination: input.destination,
+                  period: [input.departureDate ? input.departureDate.replace(/-/g, ".") : "", `${input.nights}박 ${input.days}일`].filter(Boolean).join(" "),
+                  travelers: input.travelers,
+                })}
+              />
               <WelcomeGuide />
               <InstallApp />
               <CompanySettings {...companyProfile} />
