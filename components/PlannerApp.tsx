@@ -28,6 +28,7 @@ import { FeedbackButton } from "@/components/layout/FeedbackButton";
 import { BookingsMenu } from "@/components/layout/BookingsMenu";
 import { DayTourMenu } from "@/components/daytour/DayTourMenu";
 import { ManualQuoteMenu } from "@/components/manualquote/ManualQuoteMenu";
+import { daysFromPlan } from "@/lib/manualQuoteLinks";
 import { MoreMenu } from "@/components/layout/MoreMenu";
 import { WelcomeGuide } from "@/components/layout/WelcomeGuide";
 import { CommandPalette, plannerCommands } from "@/components/layout/CommandPalette";
@@ -671,7 +672,9 @@ export function PlannerApp() {
                   travelers: input.travelers,
                   dayCount: input.days,
                   nights: input.nights,
+                  startDate: input.departureDate,
                 })}
+                plannerDays={() => (days.length > 0 ? daysFromPlan(days) : null)}
               />
               <WelcomeGuide />
               <InstallApp />

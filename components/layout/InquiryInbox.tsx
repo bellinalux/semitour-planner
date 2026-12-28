@@ -5,6 +5,8 @@ import { SERVICE_LABEL, STYLES, styleToTripPatch } from "@/lib/publicPlan";
 import { Inbox } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { CopyButton } from "@/components/dashboard/CopyButton";
+import { openManualQuote } from "@/lib/manualQuoteEvent";
+import { daysFromPlan } from "@/lib/manualQuoteLinks";
 import { INQUIRY_STATUS, INQUIRY_STATUS_LABEL, inquiryDate, statusOf, STYLE_LABEL, type Inquiry, type InquiryStatus } from "@/lib/inquiry";
 import type { DayPlan, TripInput } from "@/types";
 
@@ -204,6 +206,24 @@ export function InquiryInbox({ openSignal, companyName, onMakeBooking, onFillInp
                     이 코스로 견적 시작
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    openManualQuote({
+                      customer: q.name,
+                      contact: q.contact,
+                      destination: q.destination,
+                      travelers: q.travelers,
+                      ...(inquiryDate(q.departure) ? { startDate: inquiryDate(q.departure) } : {}),
+                      ...(q.nights > 0 ? { nights: q.nights, dayCount: q.nights + 1, period: `${q.nights}박 ${q.nights + 1}일` } : {}),
+                      ...((q.planDays ?? []).length > 0 ? { days: daysFromPlan(q.planDays!), dayCount: q.planDays!.length } : {}),
+                      notes: [q.budget > 0 ? `고객 1인 예산 ${q.budget.toLocaleString("ko-KR")}원` : "", q.requests ? `요청: ${q.requests}` : ""].filter(Boolean).join("\n"),
+                    })
+                  }
+                  className="rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-800 hover:bg-emerald-100"
+                >
+                  수기 견적 시작
+                </button>
                 <button
                   type="button"
                   onClick={async () => {

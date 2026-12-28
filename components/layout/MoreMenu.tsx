@@ -33,6 +33,7 @@ export function MoreMenu({ children, attention }: { children: React.ReactNode; a
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-label="더보기"
         className="relative inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
       >
         <Menu className="h-3.5 w-3.5" aria-hidden />
