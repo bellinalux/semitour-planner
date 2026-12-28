@@ -1,5 +1,6 @@
 "use client";
 
+import { DEFAULT_LOGO } from "@/lib/company";
 import { ArrowDown, ArrowUp, Loader2, MapPin, Plus, Sparkles, X } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { PlaybackMap, type PlaybackPoint } from "@/components/plan/PlaybackMap";
@@ -303,10 +304,8 @@ export function PlanApp({ embed = false, initial, saved }: { embed?: boolean; in
     <div ref={rootRef} className={`mx-auto w-full max-w-2xl space-y-4 px-4 ${embed ? "py-3" : "py-6"} text-sm text-slate-800`} style={{ ["--brand" as string]: color }}>
       {!embed && (
         <header className="flex items-center gap-2">
-          {config?.company.logo && (
-            // eslint-disable-next-line @next/next/no-img-element -- 회사 로고 (data URL)
-            <img src={config.company.logo} alt="" className="h-8 w-8 rounded object-contain" />
-          )}
+          {/* eslint-disable-next-line @next/next/no-img-element -- 회사 로고 (data URL 또는 기본 로고) */}
+          <img src={config?.company.logo || DEFAULT_LOGO} alt="" className="h-10 w-14 shrink-0 object-contain" />
           <div>
             <p className="text-xs font-semibold" style={{ color }}>{config?.company.name || "여행 코스 만들기"}</p>
             <h1 className="text-lg font-bold text-slate-900">내 여행 코스 만들기</h1>

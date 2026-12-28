@@ -1,3 +1,4 @@
+import { DEFAULT_LOGO } from "@/lib/company";
 import { computeItemTimings, dayTourStart } from "@/lib/dayLoad";
 import { photoOf } from "@/lib/photo";
 import { dayMeals, documentItems, includeLists } from "@/lib/documents";
@@ -92,7 +93,7 @@ export function EnglishDoc({ input, days, pmChoice, quote, meta, company, transl
       <header className="flex items-end justify-between gap-4 border-b-2 px-1 pb-3 pt-3" style={{ borderColor: accent }}>
         <div className="flex items-end gap-2.5">
           {/* eslint-disable-next-line @next/next/no-img-element -- 인쇄 문서 */}
-          <img src={company.logo || "/logo-mark.png"} alt="" aria-hidden className="h-9 w-9 shrink-0 object-contain" />
+          <img src={company.logo || DEFAULT_LOGO} alt="" aria-hidden className="h-12 w-16 shrink-0 object-contain object-left-bottom" />
           <div>
             <h1 className="text-xl font-bold" style={{ color: accent }}>
               {L.docTitle}
