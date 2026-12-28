@@ -3,6 +3,9 @@ import type { CompanyProfile } from "@/types";
 import { DEFAULT_SPECIAL_TERM_SETTINGS, normalizeSpecialTermSettings } from "@/lib/specialTerms";
 import { normalizeCancelPolicy, STANDARD_POLICY } from "@/lib/cancelPolicy";
 
+/** 회사 기본 로고 (스케치북트래블 글자 로고). 회사 설정에서 다른 로고를 올리면 그것을 쓴다 */
+export const DEFAULT_LOGO = "/logo-sketchbook.png";
+
 export const DEFAULT_COMPANY: CompanyProfile = {
   name: "",
   registrationNumber: "",

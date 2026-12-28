@@ -4,7 +4,7 @@ import { AlertTriangle, Building2, Check, Cloud, HardDrive, Loader2, Save, X } f
 import { useEffect, useRef, useState } from "react";
 import { useSession } from "@/components/SessionContext";
 import type { CompanyStorage } from "@/hooks/useCompanyProfile";
-import { missingLegalFields } from "@/lib/company";
+import { DEFAULT_LOGO, missingLegalFields } from "@/lib/company";
 import { resizeImage } from "@/lib/imageResize";
 import type { CompanyProfile, SpecialTermSettings } from "@/types";
 import { contractTermRisks, riskOf, SPECIAL_TERMS, REGION_LABEL } from "@/lib/specialTerms";
@@ -256,7 +256,7 @@ export function CompanySettings({ company, storage, save }: Props) {
               </div>
               <div className="flex flex-wrap items-center gap-2 text-[11px]">
                 {/* eslint-disable-next-line @next/next/no-img-element -- 사용자가 올린 data URL 미리보기 */}
-                <img src={draft.logo || "/logo-mark.png"} alt="문서 로고" className="size-9 rounded border border-slate-200 object-contain" />
+                <img src={draft.logo || DEFAULT_LOGO} alt="문서 로고" className="h-9 w-12 rounded border border-slate-200 object-contain" />
                 <label className={`cursor-pointer rounded-md border border-slate-300 bg-white px-2 py-1 font-medium text-slate-700 ${isAdmin ? "hover:bg-slate-50" : "opacity-50"}`}>
                   로고 올리기
                   <input

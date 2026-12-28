@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { DEFAULT_LOGO } from "@/lib/company";
 import { APP_VERSION } from "@/lib/version";
 import { StudioSwitcher } from "./StudioSwitcher";
 
@@ -6,8 +7,8 @@ export function Header({ actions }: { actions?: React.ReactNode }) {
   return (
     <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 sm:px-6">
       <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg">
-          <Image src="/logo-mark.png" alt="스케치북트래블 로고" width={32} height={32} className="h-8 w-8 object-contain" priority />
+        <span className="flex h-10 w-[3.25rem] shrink-0 items-center justify-center">
+          <Image src={DEFAULT_LOGO} alt="스케치북트래블 로고" width={160} height={121} className="h-10 w-auto object-contain" priority />
         </span>
         {/* 좁은 화면(휴대폰)에서는 제목·버전을 숨기고 로고만 둔다 — 오른쪽 메뉴 자리를 위해 */}
         <div className="hidden leading-tight sm:block">

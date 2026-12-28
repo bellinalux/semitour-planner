@@ -1,4 +1,4 @@
-import { companyLines } from "@/lib/company";
+import { DEFAULT_LOGO, companyLines } from "@/lib/company";
 import type { GuideBasics, GuideCityKit } from "@/lib/guideBook";
 import { QrCode } from "./QrCode";
 import { formatToday } from "@/lib/documents";
@@ -69,7 +69,7 @@ export function DocShell({ title, subtitle, company, children }: ShellProps) {
       <header className="flex items-end justify-between gap-4 border-b-2 px-1 pb-3 pt-3" style={{ borderColor: accent }}>
         <div className="flex items-end gap-2.5">
           {/* eslint-disable-next-line @next/next/no-img-element -- 인쇄 문서는 next/image 최적화 대상이 아니라 일반 img로 넣는다 */}
-          <img src={company.logo || "/logo-mark.png"} alt="" aria-hidden className="h-9 w-9 shrink-0 object-contain" />
+          <img src={company.logo || DEFAULT_LOGO} alt="" aria-hidden className="h-12 w-16 shrink-0 object-contain object-left-bottom" />
           <div>
             <h1 className="text-xl font-bold tracking-tight" style={{ color: accent }}>{title}</h1>
             <p className="mt-1 text-xs text-slate-600">{subtitle}</p>
@@ -170,7 +170,7 @@ export function DocCoverPage({ company, customer, title, period, travelers, phot
   return (
     <section className="mx-auto flex min-h-[250mm] max-w-[190mm] flex-col items-center justify-center gap-5 bg-white p-8 text-center" style={{ breakAfter: "page" }}>
       {/* eslint-disable-next-line @next/next/no-img-element -- 인쇄 문서 */}
-      <img src={company.logo || "/logo-mark.png"} alt="" aria-hidden className="h-16 w-16 object-contain" />
+      <img src={company.logo || DEFAULT_LOGO} alt="" aria-hidden className="h-24 w-32 object-contain" />
       <p className="text-sm font-semibold" style={{ color: accent }}>
         {customer}님을 위한 여행
       </p>
