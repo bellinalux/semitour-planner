@@ -2,6 +2,7 @@
 
 import { FilePlus2, Library } from "lucide-react";
 import { HomeBoard } from "@/components/dashboard/HomeBoard";
+import { ProductTemplatesMenu } from "@/components/layout/ProductTemplatesMenu";
 import { dateOfDay, recalcFlightDay } from "@/lib/timezone";
 import { refitDay } from "@/lib/dayBalance";
 import { newHardIssues } from "@/lib/feasibility";
@@ -674,7 +675,7 @@ export function PlannerApp() {
               }
               buttonClassName="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 [&>span]:hidden sm:[&>span]:inline"
             />}
-            <MoreMenu label="자료" icon={Library} hint="해설집·장소 자료·요금표·이력">
+            <MoreMenu label="자료" icon={Library} hint="해설집·장소 자료·요금표·이력·상품 템플릿">
               <GuideBookMenu
                 defaultCity={citiesOf(input.destination)[0] ?? ""}
                 tripPlaces={tripPlacesByCity(days, pmChoice, input.destination)}
@@ -684,6 +685,13 @@ export function PlannerApp() {
               <KnowledgeMenu defaultCity={citiesOf(input.destination)[0] ?? ""} travelType={input.travelType} tripScope={input.tripScope} />
               <RateBookMenu defaultCity={citiesOf(input.destination)[0] ?? ""} />
               <HistoryMenu log={quoteLog} teamSync={teamSync} />
+              <ProductTemplatesMenu
+                input={input}
+                onApply={(patch) => {
+                  update(patch);
+                  setTab("input");
+                }}
+              />
             </MoreMenu>
             <AccountMenu />
             <MoreMenu attention={missingLegalFields(company).length > 0} hint="설정·안내">

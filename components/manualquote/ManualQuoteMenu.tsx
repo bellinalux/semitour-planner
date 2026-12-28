@@ -12,6 +12,8 @@ import type { CompanyProfile } from "@/types";
 import { ManualDaysEditor } from "./ManualDaysEditor";
 import { ManualPriceEditor, field } from "./ManualPriceEditor";
 import { ManualQuotePrint, type ManualPrintKind } from "./ManualQuotePrint";
+import { ManualVersions } from "./ManualVersions";
+import { withVersion } from "@/lib/manualQuoteVersions";
 
 interface Props {
   company: CompanyProfile;
@@ -84,6 +86,13 @@ export function ManualQuoteMenu({ company, seed, plannerDays }: Props) {
         show();
         return;
       }
+      // 상품 템플릿 화면의 「이 상품으로 시작」
+      const template = detail.templateId ? loadManualQuotes().find((x) => x.id === detail.templateId && x.isTemplate) : undefined;
+      if (template) {
+        show(quoteFromTemplate(template, seed()));
+        setNotice(`템플릿 「${template.title}」으로 새 견적을 시작했습니다.`);
+        return;
+      }
       show(blankManualQuote(detail));
       setNotice(`${detail.customer || "고객"}님 요청으로 새 수기 견적서를 시작했습니다.`);
     };
@@ -100,7 +109,8 @@ export function ManualQuoteMenu({ company, seed, plannerDays }: Props) {
 
   /** 저장 — 이 브라우저 + (되면) 회사 서버 */
   const persist = async (x: ManualQuote, msg: string) => {
-    const stamped = { ...x, savedAt: new Date().toISOString() };
+    // 내용이 바뀌었으면 버전(1차·2차…)을 하나 남긴다 (템플릿은 버전 없이)
+    const stamped = { ...(x.isTemplate ? x : withVersion(x, x.staff)), savedAt: new Date().toISOString() };
     setSaved(saveManualQuote(stamped));
     const server = cloud === false ? null : await putManualQuotes([stamped]);
     if (server) setSaved(server);
@@ -194,7 +204,11 @@ export function ManualQuoteMenu({ company, seed, plannerDays }: Props) {
       const res = await fetch("/api/bookings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ booking, ...(prev ? { baseUpdatedAt: prev.updatedAt } : {}) }) });
       const body = await json<{ booking?: Booking }>(res);
       if (!res.ok || !body.booking) throw new Error(body.error?.message || "예약으로 등록하지 못했습니다.");
-      setQ(await persist({ ...q, bookingId: body.booking.id }, prev ? "예약 관리의 금액·인원을 고쳤습니다" : "예약 관리에 「견적 발송」으로 등록했습니다"));
+      const linked = { ...q, bookingId: body.booking.id };
+      // 고객 링크가 있으면 그 링크에도 예약 번호를 넣는다 — 고객이 링크에서 「이 견적으로 확정」을 누를 수 있게
+      if (q.shareId && q.bookingId !== body.booking.id)
+        await fetch("/api/share", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: q.shareId, itinerary: sharedFromManual(linked, company) }) }).catch(() => null);
+      setQ(await persist(linked, prev ? "예약 관리의 금액·인원을 고쳤습니다" : "예약 관리에 「견적 발송」으로 등록했습니다"));
       setDirty(false);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "예약으로 등록하지 못했습니다.");
@@ -306,6 +320,15 @@ export function ManualQuoteMenu({ company, seed, plannerDays }: Props) {
 
               <ManualDaysEditor q={q} set={set} notify={setNotice} plannerDays={plannerDays} places={places} />
               <ManualPriceEditor q={q} set={set} notify={setNotice} />
+              <ManualVersions
+                q={q}
+                notify={setNotice}
+                onRestore={(snap, n) => {
+                  setQ((cur) => ({ ...snap, id: cur.id, versions: cur.versions, shareId: cur.shareId, bookingId: cur.bookingId, savedBy: cur.savedBy, savedAt: cur.savedAt }));
+                  setDirty(true);
+                  setNotice(`${n}차 내용으로 되돌렸습니다. 저장하면 새 버전으로 남습니다.`);
+                }}
+              />
 
               <section aria-label="포함·불포함·안내" className="grid gap-3 sm:grid-cols-3">
                 <label className="grid gap-1">

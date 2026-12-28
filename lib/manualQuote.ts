@@ -118,6 +118,42 @@ export interface ManualQuote {
   /** 저장한 사람 (서버 저장) */
   savedBy?: string;
   savedAt?: string;
+  /** 버전 기록 (1차·2차… — 저장할 때 내용이 바뀌었으면 한 장씩, 최근 몇 개만) */
+  versions?: ManualQuoteVersion[];
+}
+
+/** 수기 견적서 버전 한 장 */
+export interface ManualQuoteVersion {
+  n: number;
+  at: string;
+  by: string;
+  total: number;
+  perPerson: number;
+  /** 그때의 견적 내용 (버전·저장 정보는 뺀다) */
+  snap: ManualQuote;
+}
+
+/** 견적서마다 남기는 버전 수 (팀 공용 저장 크기를 지키려고 적게) */
+export const MAX_VERSIONS = 5;
+
+/** 견적 내용만 (버전·저장·링크·예약 정보는 뺀다) */
+export function contentOf(q: ManualQuote): ManualQuote {
+  const rest = { ...q } as Partial<ManualQuote>;
+  for (const k of ["versions", "savedBy", "savedAt", "shareId", "bookingId", "isTemplate"] as const) delete rest[k];
+  return rest as ManualQuote;
+}
+
+function normalizeVersions(v: unknown, id: string): ManualQuoteVersion[] {
+  if (!Array.isArray(v)) return [];
+  const out: ManualQuoteVersion[] = [];
+  for (const x of v.slice(-MAX_VERSIONS)) {
+    if (!x || typeof x !== "object") continue;
+    const o = x as Record<string, unknown>;
+    const snap = o.snap && typeof o.snap === "object" ? normalizeManualQuote({ ...(o.snap as object), versions: undefined, id }) : null;
+    if (!snap || !(Number(o.n) > 0)) continue;
+    out.push({ n: Math.round(Number(o.n)), at: typeof o.at === "string" ? o.at.slice(0, 40) : "", by: typeof o.by === "string" ? o.by.slice(0, 40) : "", total: Number(o.total) || 0, perPerson: Number(o.perPerson) || 0, snap: contentOf(snap) });
+  }
+  return out;
 }
 
 export const MANUAL_QUOTE_KEY = "semitour-planner:manualQuotes:v1";
@@ -161,7 +197,7 @@ export const blankHotel = (nights = 1, rooms = 1): ManualHotel => ({ id: newLine
 /** 인원에 맞는 객실 수 (2인 1실) */
 export const roomsFor = (travelers: number) => Math.max(1, Math.ceil(Math.max(1, travelers) / 2));
 
-export type ManualSeed = Partial<Pick<ManualQuote, "customer" | "destination" | "period" | "travelers" | "staff" | "contact" | "startDate" | "notes">> & { dayCount?: number; nights?: number; days?: ManualDay[] };
+export type ManualSeed = Partial<Pick<ManualQuote, "customer" | "destination" | "period" | "travelers" | "staff" | "contact" | "startDate" | "notes">> & { dayCount?: number; nights?: number; days?: ManualDay[]; /** 상품 템플릿 화면에서 고른 수기 견적 템플릿 */ templateId?: string };
 
 export function blankManualQuote(seed: ManualSeed = {}): ManualQuote {
   const travelers = Math.max(1, seed.travelers ?? 2);
@@ -398,6 +434,7 @@ export function normalizeManualQuote(v: unknown): ManualQuote | null {
     ...(typeof o.bookingId === "string" && /^b-[a-z0-9-]{4,36}$/.test(o.bookingId) ? { bookingId: o.bookingId } : {}),
     ...(typeof o.savedBy === "string" && o.savedBy ? { savedBy: o.savedBy.slice(0, 40) } : {}),
     ...(typeof o.savedAt === "string" ? { savedAt: o.savedAt } : {}),
+    ...(Array.isArray(o.versions) && o.versions.length ? { versions: normalizeVersions(o.versions, o.id) } : {}),
   };
 }
 
@@ -443,6 +480,7 @@ export function copyManualQuote(q: ManualQuote): ManualQuote {
     savedBy: undefined,
     shareId: undefined,
     bookingId: undefined,
+    versions: undefined,
     isTemplate: undefined,
   };
 }

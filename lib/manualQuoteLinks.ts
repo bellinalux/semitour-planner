@@ -144,6 +144,7 @@ export function sharedFromManual(q: ManualQuote, company: CompanyProfile): Share
     lang: "ko",
     options: [],
     bookable: true,
+    bookingId: q.bookingId ?? "",
     cancel: [],
     cancelNotes: [],
   };
