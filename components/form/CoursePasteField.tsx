@@ -34,6 +34,17 @@ function readAsBase64(file: File): Promise<string> {
   });
 }
 
+/** 올린 파일 → 업체 코스 파일 (지원 형식·크기 확인) */
+export async function fileToCourseFile(picked: File): Promise<{ file?: CourseFile; error?: string }> {
+  if (!isSupportedCourseFile(picked.name)) return { error: `${COURSE_FILE_TYPES_LABEL} 파일만 올릴 수 있습니다.` };
+  if (picked.size > MAX_COURSE_FILE_BYTES) return { error: `파일이 너무 큽니다. (최대 ${Math.floor(MAX_COURSE_FILE_BYTES / 1024 / 1024)}MB)` };
+  try {
+    return { file: { name: picked.name, mimeType: mimeTypeForCourseFile(picked.name, picked.type), data: await readAsBase64(picked) } };
+  } catch {
+    return { error: "파일을 읽지 못했습니다. 다시 시도해 주세요." };
+  }
+}
+
 /** 업체 코스 원문을 텍스트로 붙여넣거나, 코스표 사진·PDF 파일을 올린다. */
 export function CoursePasteField({ value, onChange, file, onFileChange }: Props) {
   const length = value.length;

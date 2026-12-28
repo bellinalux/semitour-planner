@@ -40,9 +40,10 @@ test("상품 링크: 읽고 → 이 상품 기준으로 우리 코스 → 판매
     }),
   );
   await page.goto("/");
+  // 맨 위 「붙여넣어 시작」 칸 하나에 링크를 붙여 넣으면 상품 링크로 읽는다
+  await page.getByRole("textbox", { name: "붙여넣기" }).fill("https://pkgtour.naver.com/products/ybtour/JKP14657C00-20270104");
+  await page.getByRole("button", { name: "상품 링크로 읽기" }).click();
   const box = page.getByRole("region", { name: "상품 링크로 만들기" });
-  await box.getByLabel("상품 링크").fill("https://pkgtour.naver.com/products/ybtour/JKP14657C00-20270104");
-  await box.getByRole("button", { name: "읽기" }).click();
   await expect(box).toContainText("판매가 1인 ₩899,000");
   await expect(box).toContainText("1인 원가 예산");
   await box.getByRole("button", { name: "이 상품 기준으로 우리 코스 만들기" }).click();
@@ -80,9 +81,10 @@ test("상품 링크: 그대로 가져오기도 링크의 항공 시각으로 첫
   });
   await page.route("**/api/suggest-day-fill", (r) => r.fulfill({ json: { suggestions: [], sources: [], searched: false } }));
   await page.goto("/");
+  // 맨 위 「붙여넣어 시작」 칸 하나에 링크를 붙여 넣으면 상품 링크로 읽는다
+  await page.getByRole("textbox", { name: "붙여넣기" }).fill("https://pkgtour.naver.com/products/ybtour/JKP14657C00-20270104");
+  await page.getByRole("button", { name: "상품 링크로 읽기" }).click();
   const box = page.getByRole("region", { name: "상품 링크로 만들기" });
-  await box.getByLabel("상품 링크").fill("https://pkgtour.naver.com/products/ybtour/JKP14657C00-20270104");
-  await box.getByRole("button", { name: "읽기" }).click();
   await expect(box.getByRole("alert").first()).toContainText("직접 읽지 못해");
   await expect(box.getByLabel("날짜별 줄 수")).toContainText("2일 0줄");
   await box.getByRole("button", { name: "이 상품 코스 그대로 가져오기" }).click();
@@ -127,11 +129,11 @@ test("상품 링크: 날짜 요약 순서로 읽힌 코스(호텔→관광, 귀�
   );
   await page.route("**/api/suggest-day-fill", (r) => r.fulfill({ json: { suggestions: [], sources: [], searched: false } }));
   await page.goto("/");
-  const box = page.getByRole("region", { name: "상품 링크로 만들기" });
-  await box.getByLabel("상품 링크").fill(fuk.url);
+  await page.getByRole("textbox", { name: "붙여넣기" }).fill(fuk.url);
 
   // 세부 일정을 못 읽고 요약만 읽었으면 경고하고 그대로 가져오기를 막는다
-  await box.getByRole("button", { name: "읽기" }).click();
+  await page.getByRole("button", { name: "상품 링크로 읽기" }).click();
+  const box = page.getByRole("region", { name: "상품 링크로 만들기" });
   await expect(box).toContainText("세부 일정(1. 2. 3. 순서)을 읽지 못하고");
   await expect(box.getByRole("button", { name: "이 상품 코스 그대로 가져오기" })).toBeDisabled();
   await expect(box).toContainText("오는 편 편명이 가는 편과 같게 읽혀");
@@ -184,9 +186,9 @@ test("상품 링크: 2일차 아침이 1일차 숙박 뒤로 들어와도 다음
   );
   await page.route("**/api/suggest-day-fill", (r) => r.fulfill({ json: { suggestions: [], sources: [], searched: false } }));
   await page.goto("/");
+  await page.getByRole("textbox", { name: "붙여넣기" }).fill(fuk.url);
+  await page.getByRole("button", { name: "상품 링크로 읽기" }).click();
   const box = page.getByRole("region", { name: "상품 링크로 만들기" });
-  await box.getByLabel("상품 링크").fill(fuk.url);
-  await box.getByRole("button", { name: "읽기" }).click();
   await box.getByRole("button", { name: "이 상품 코스 그대로 가져오기" }).click();
 
   const d1 = page.locator("#day-1");

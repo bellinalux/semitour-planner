@@ -13,7 +13,7 @@ export interface Command {
 }
 
 /** 상단 버튼을 글자로 찾아 누른다 (더보기 안의 메뉴도) */
-function clickButton(text: string) {
+export function clickButton(text: string) {
   const btn = [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === text);
   btn?.click();
 }

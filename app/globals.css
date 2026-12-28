@@ -14,6 +14,22 @@ body {
   font-family: var(--font-sans);
 }
 
+/* 화면 글씨 키우기 — 10~11px 작은 안내 글을 한 단계 키워 읽기 쉽게 (인쇄 문서는 그대로) */
+@media screen {
+  .text-\[11px\] {
+    font-size: 12px;
+  }
+  .text-\[10\.5px\] {
+    font-size: 11.5px;
+  }
+  .text-\[10px\] {
+    font-size: 11px;
+  }
+  .text-xs {
+    font-size: 0.8125rem;
+  }
+}
+
 /* 숫자 입력 스피너 제거 (금액 입력 시 스크롤/클릭으로 값이 바뀌는 사고 방지) */
 input[type="number"]::-webkit-outer-spin-button,
 input[type="number"]::-webkit-inner-spin-button {

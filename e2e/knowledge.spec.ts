@@ -13,7 +13,7 @@ test("지식 창고: 쌓인 장소를 점수순으로 보고, 확인·직접 추
   expect((await page.request.post("/api/knowledge/learn", { data: { kind: "competitor", city, agency: "하나투어", title: "4일", days: [["바나힐", "골든브릿지"], ["오행산"]] } })).ok()).toBe(true);
   expect((await page.request.post("/api/knowledge/learn", { data: { kind: "votes", city, best: ["오행산"], worst: [] } })).ok()).toBe(true);
 
-  await page.getByRole("button", { name: "더보기" }).click();
+  await page.getByRole("button", { name: "자료" }).click();
   await page.getByRole("button", { name: "지식 창고" }).click();
   const dlg = page.getByRole("dialog", { name: "지식 창고" });
   await dlg.getByRole("radio", { name: new RegExp(city) }).click();
@@ -106,7 +106,7 @@ test("지식 창고: 발전 지표와, 웹 조사로 새로 들어온 곳의 검
   await page.route("**/api/knowledge/research", (r) =>
     r.fulfill({ contentType: "application/json", body: JSON.stringify({ researched: true, doc: { city, places: [card("새 전망대", true), card("오래된 곳", false)], courses: [], needs: [], fieldNotes: [], researchedAt: new Date().toISOString(), researchCount: 1, learnedCount: 0, updatedAt: "" } }) }),
   );
-  await page.getByRole("button", { name: "더보기" }).click();
+  await page.getByRole("button", { name: "자료" }).click();
   await page.getByRole("button", { name: "지식 창고" }).click();
   const dlg = page.getByRole("dialog", { name: "지식 창고" });
   await expect(dlg.getByRole("table", { name: "발전 지표" })).toBeVisible();

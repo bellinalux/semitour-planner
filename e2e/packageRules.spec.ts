@@ -23,7 +23,9 @@ test("운영 방식·등급을 고르면 상품 규칙이 바뀌고, 규칙대�
   }, { days: DAYS, pmChoice: {}, meta: null, generatedCurrency: "KRW", usps: [], uspKey: null });
   await page.goto("/");
 
-  // 예전 저장값(여행 유형 패키지) → 풀패키지·스탠다드
+  // 예전 저장값(여행 유형 패키지) → 풀패키지·스탠다드 — 상품 유형 칩에도 「풀패키지」가 켜져 있다
+  await expect(page.getByRole("radiogroup", { name: "상품 유형" }).getByRole("radio", { name: "풀패키지", exact: true })).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("button", { name: /조건 바꾸기/ }).click();
   await expect(page.getByRole("radiogroup", { name: "운영 방식" }).getByRole("radio", { name: /풀패키지/ })).toHaveAttribute("aria-checked", "true");
   await page.getByRole("radiogroup", { name: "상품 등급" }).getByRole("radio", { name: /^프리미엄/ }).click();
 

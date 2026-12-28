@@ -31,7 +31,8 @@ test("전세버스·가이드 조회: 인원으로 차종·대수를 정하고, 
   await page.goto("/");
   await page.getByLabel("여행지").fill("다낭");
   await page.locator("#travelers").fill("50");
-  await page.getByRole("button", { name: /원가 직접 입력/ }).click();
+  await page.getByRole("button", { name: /세부 설정/ }).click();
+  await page.getByRole("button", { name: /4\. 원가 직접 입력/ }).click();
   await page.getByRole("button", { name: /고정비용/ }).click();
 
   const panel = page.getByRole("region", { name: "전세버스·가이드 조회" });

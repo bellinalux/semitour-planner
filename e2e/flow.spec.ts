@@ -47,7 +47,7 @@ test("입력 → 코스 → 자동 견적 → 인쇄 전 확인 → 예약 등�
 });
 
 test("더보기 메뉴: 대화상자를 열면 목록은 닫히고 대화상자는 보인다", async ({ page }) => {
-  await page.getByRole("button", { name: "더보기" }).click();
+  await page.getByRole("button", { name: "자료" }).click();
   await page.getByRole("button", { name: "이력·백업" }).click();
   await expect(page.getByRole("dialog", { name: "견적 이력 · 백업" })).toBeVisible();
   await expect(page.getByRole("button", { name: "이력·백업" })).toBeHidden();
