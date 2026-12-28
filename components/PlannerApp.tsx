@@ -669,6 +669,8 @@ export function PlannerApp() {
                   destination: input.destination,
                   period: [input.departureDate ? input.departureDate.replace(/-/g, ".") : "", `${input.nights}박 ${input.days}일`].filter(Boolean).join(" "),
                   travelers: input.travelers,
+                  dayCount: input.days,
+                  nights: input.nights,
                 })}
               />
               <WelcomeGuide />
