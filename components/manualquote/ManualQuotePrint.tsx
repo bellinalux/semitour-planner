@@ -3,14 +3,17 @@
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { DocFacts, DocSection, DocShell, docAccent } from "@/components/print/DocShell";
-import { lineAmount, manualTotals, textLines, won, type ManualQuote } from "@/lib/manualQuote";
+import { filledDays, hotelAmount, lineAmount, manualTotals, mealsText, textLines, won, type ManualQuote } from "@/lib/manualQuote";
 import type { CompanyProfile } from "@/types";
 
 /** 수기 견적서 본문 (인쇄·미리보기 같이 씀) */
 export function ManualQuoteDoc({ q, company }: { q: ManualQuote; company: CompanyProfile }) {
   const { total, perPerson } = manualTotals(q);
   const accent = docAccent(company);
+  const itemized = q.priceMode !== "total";
   const lines = q.lines.filter((l) => l.item.trim() || l.detail.trim() || lineAmount(l) !== 0);
+  const hotels = q.hotels.filter((h) => h.name.trim() || h.detail.trim() || hotelAmount(h) !== 0);
+  const days = filledDays(q);
   const facts = [
     { label: "받는 분", value: q.customer ? `${q.customer} 귀하` : "" },
     { label: "여행지", value: q.destination },
@@ -25,7 +28,9 @@ export function ManualQuoteDoc({ q, company }: { q: ManualQuote; company: Compan
 
       <div className="flex items-end justify-between rounded-lg border-2 px-4 py-3 break-inside-avoid" style={{ borderColor: accent }}>
         <div>
-          <p className="text-[11px] text-slate-500">견적 합계 ({q.travelers}명)</p>
+          <p className="text-[11px] text-slate-500">
+            {itemized ? "견적 합계" : "총 금액"} ({q.travelers}명)
+          </p>
           <p className="text-xl font-bold tabular-nums" style={{ color: accent }}>
             {won(total)}
           </p>
@@ -38,6 +43,73 @@ export function ManualQuoteDoc({ q, company }: { q: ManualQuote; company: Compan
         )}
       </div>
 
+      {days.length > 0 && (
+        <DocSection title="일정">
+          <table className="w-full border-collapse text-[10.5px]">
+            <thead>
+              <tr className="border-b border-emerald-200 bg-emerald-50 text-left">
+                <th className="w-14 px-1.5 py-1">일자</th>
+                <th className="px-1.5 py-1">일정</th>
+                <th className="w-40 px-1.5 py-1">식사 · 숙박</th>
+              </tr>
+            </thead>
+            <tbody>
+              {days.map((d) => (
+                <tr key={d.id} className="border-b border-slate-100 align-top">
+                  <td className="px-1.5 py-1 font-bold" style={{ color: accent }}>
+                    DAY {q.days.indexOf(d) + 1}
+                  </td>
+                  <td className="px-1.5 py-1">
+                    {d.title && <p className="font-semibold">{d.title}</p>}
+                    {textLines(d.plan).length > 0 && (
+                      <ul className="mt-0.5 space-y-0.5 text-slate-700">
+                        {textLines(d.plan).map((x, k) => (
+                          <li key={`${k}-${x}`}>· {x}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </td>
+                  <td className="px-1.5 py-1 text-slate-700">
+                    {mealsText(d) && <p>{mealsText(d)}</p>}
+                    {d.hotel && <p className="mt-0.5">🏨 {d.hotel}</p>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </DocSection>
+      )}
+
+      {itemized && hotels.length > 0 && (
+        <DocSection title="호텔" keep>
+          <table className="w-full border-collapse text-[10.5px]">
+            <thead>
+              <tr className="border-b border-emerald-200 bg-emerald-50 text-left">
+                <th className="px-1.5 py-1">호텔</th>
+                <th className="px-1.5 py-1">지역·등급·객실</th>
+                <th className="w-14 px-1.5 py-1 text-right">박수</th>
+                <th className="w-14 px-1.5 py-1 text-right">객실</th>
+                <th className="w-24 px-1.5 py-1 text-right">1실 1박</th>
+                <th className="w-28 px-1.5 py-1 text-right">금액</th>
+              </tr>
+            </thead>
+            <tbody>
+              {hotels.map((h) => (
+                <tr key={h.id} className="border-b border-slate-100 align-top">
+                  <td className="px-1.5 py-1 font-medium">{h.name}</td>
+                  <td className="px-1.5 py-1 text-slate-700">{h.detail}</td>
+                  <td className="px-1.5 py-1 text-right tabular-nums">{h.nights}박</td>
+                  <td className="px-1.5 py-1 text-right tabular-nums">{h.rooms}실</td>
+                  <td className="px-1.5 py-1 text-right tabular-nums">{won(h.rate)}</td>
+                  <td className="px-1.5 py-1 text-right tabular-nums">{won(hotelAmount(h))}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </DocSection>
+      )}
+
+      {itemized && lines.length > 0 && (
       <DocSection title="견적 내역">
         <table className="w-full border-collapse text-[10.5px]">
           <thead>
@@ -66,26 +138,27 @@ export function ManualQuoteDoc({ q, company }: { q: ManualQuote; company: Compan
             ))}
             <tr className="border-t-2 font-bold" style={{ borderColor: accent }}>
               <td className="px-1.5 py-1.5" colSpan={5}>
-                합계
+                {hotels.length > 0 ? `합계 (호텔 ${won(hotels.reduce((a, h) => a + hotelAmount(h), 0))} 포함)` : "합계"}
               </td>
               <td className="px-1.5 py-1.5 text-right tabular-nums">{won(total)}</td>
             </tr>
           </tbody>
         </table>
       </DocSection>
+      )}
 
       {(q.includes.trim() || q.excludes.trim()) && (
         <DocSection title={q.includes.trim() && q.excludes.trim() ? "포함·불포함" : q.includes.trim() ? "포함" : "불포함"} keep>
           <div className="grid grid-cols-2 gap-3">
             {q.includes.trim() && (
               <div>
-                <p className="font-semibold text-emerald-800">포함</p>
+                {q.excludes.trim() && <p className="font-semibold text-emerald-800">포함</p>}
                 <ul className="list-disc pl-4">{textLines(q.includes).map((x) => <li key={x}>{x}</li>)}</ul>
               </div>
             )}
             {q.excludes.trim() && (
               <div>
-                <p className="font-semibold text-slate-600">불포함</p>
+                {q.includes.trim() && <p className="font-semibold text-slate-600">불포함</p>}
                 <ul className="list-disc pl-4 text-slate-700">{textLines(q.excludes).map((x) => <li key={x}>{x}</li>)}</ul>
               </div>
             )}
@@ -93,11 +166,6 @@ export function ManualQuoteDoc({ q, company }: { q: ManualQuote; company: Compan
         </DocSection>
       )}
 
-      {q.schedule.trim() && (
-        <DocSection title="일정 요약">
-          <ol className="space-y-0.5">{textLines(q.schedule).map((x, i) => <li key={`${i}-${x}`}>{x}</li>)}</ol>
-        </DocSection>
-      )}
 
       {q.notes.trim() && (
         <DocSection title="안내" keep>
