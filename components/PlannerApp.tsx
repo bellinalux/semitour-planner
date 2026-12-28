@@ -147,6 +147,16 @@ export function PlannerApp() {
   const [studioNotice, clearStudioNotice] = useStudioProductReceive(input, update, () => setTab("input"));
   const segmentLibrary = useSegmentLibrary();
   const [courseFile, setCourseFile] = useState<CourseFile | null>(null);
+  // 업체 코스 원문·파일을 바꾼 뒤 아직 코스를 다시 안 만들었는지 — 자동 구성이 예전 코스를 그대로 쓰지 않게
+  const [courseSourceChanged, setCourseSourceChanged] = useState(false);
+  const changeCourseFile = (file: CourseFile | null) => {
+    setCourseSourceChanged(true);
+    setCourseFile(file);
+  };
+  const changeInput = (patch: Partial<TripInput>) => {
+    if ("courseText" in patch || ("mode" in patch && patch.mode === "paste")) setCourseSourceChanged(true);
+    update(patch);
+  };
   const companyProfile = useCompanyProfile();
   const { company } = companyProfile;
   const { kind: printKind, print } = usePrintDocument();
@@ -225,6 +235,7 @@ export function PlannerApp() {
     if (!saver) prewarmEstimates(input);
     const result = await timed("generate", input.destination.trim(), () => itinerary.generate(input, courseFile));
     if (!result) return null;
+    setCourseSourceChanged(false);
     // 업체 견적서는 아래에서 견적서 내용을 넣은 다음에 자동 견적을 건다 (호텔 이름별 시세를 찾도록)
     if (!saver && autoQuote.afterGenerate && !options.fromAutoBuild && !result.supplierQuote) autoQuote.armAfterGenerate();
     // 업체 견적서는 아래 '한 번에 검증'에서 시간 검증·코스 점검까지 하므로 따로 걸지 않는다
@@ -394,7 +405,7 @@ export function PlannerApp() {
   };
 
   const autoQuote = useAutoQuote({ input, update, verifyFees: webChecks.verifyFees, hasItinerary: days.length > 0, itinerary: days });
-  const autoBuild = useAutoBuild({ input, update, days, pmChoice, generate: (override) => handleGenerate({ fromAutoBuild: true, override }), runAutoQuote: autoQuote.run, applyFlight: handleApplyFlight });
+  const autoBuild = useAutoBuild({ input, update, days, pmChoice, generate: (override) => handleGenerate({ fromAutoBuild: true, override }), courseStale: () => input.mode === "paste" && courseSourceChanged, runAutoQuote: autoQuote.run, applyFlight: handleApplyFlight });
   // 판매가·도매가에서 시작한 견적: 예산을 넘으면 줄이고 남으면 올린다
   const budgetFit = useBudgetFit({
     input,
@@ -678,12 +689,12 @@ export function PlannerApp() {
           <span id="planner-input" className="block scroll-mt-2" aria-hidden />
           <TripInputForm
             input={input}
-            onChange={update}
+            onChange={changeInput}
             onReset={reset}
             onGenerate={handleGenerate}
             isGenerating={itinerary.state.status === "loading"}
             courseFile={courseFile}
-            onCourseFileChange={setCourseFile}
+            onCourseFileChange={changeCourseFile}
             onApplyFlight={handleApplyFlight}
             onApplyDays={(next) => {
               // 일정이 있으면 되돌리기 기록에 남기고 바꾼다, 없으면 새 일정으로

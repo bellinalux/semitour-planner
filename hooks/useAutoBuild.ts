@@ -38,6 +38,8 @@ interface Options {
   pmChoice: PmChoice;
   /** 코스가 없으면 만든다. 만든 일정(실패하면 null). override: 방금 고른 항공편처럼 아직 화면 상태에 안 들어간 입력 */
   generate: (override?: Partial<TripInput>) => Promise<DayPlan[] | null>;
+  /** 업체 코스 원문·파일을 바꾼 뒤라 만들어 둔 코스가 예전 것인지 (그러면 코스를 다시 만든다) */
+  courseStale?: () => boolean;
   /** 자동 견적(빈 값 채우기) */
   runAutoQuote: () => Promise<void>;
   /** 고른 항공편 반영 (항공료·출발일·기간·항공 이동일) */
@@ -58,7 +60,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * 판매가·도매가에서 시작한 견적이면 원가 예산의 고르기 기준(1실 1박 상한, 1인 입장·투어 예산)을 지킨다.
  * 사람이 직접 정한 값(확정)은 바꾸지 않는다.
  */
-export function useAutoBuild({ input, update, days, pmChoice, generate, runAutoQuote, applyFlight }: Options) {
+export function useAutoBuild({ input, update, days, pmChoice, generate, courseStale, runAutoQuote, applyFlight }: Options) {
   const [steps, setSteps] = useState<BuildStep[]>(initial);
   const [running, setRunning] = useState(false);
   const [hotelChoices, setHotelChoices] = useState<HotelChoice[]>([]);
@@ -115,16 +117,18 @@ export function useAutoBuild({ input, update, days, pmChoice, generate, runAutoQ
       }
 
       // 1. 코스
-      if (latest.current.days.length > 0) set("course", "skipped", `만들어 둔 ${latest.current.days.length}일 코스를 씁니다`);
+      // 업체 코스·견적을 새로 올렸거나 고쳤으면 만들어 둔 코스가 있어도 다시 읽는다
+      const stale = latest.current.days.length > 0 && !!courseStale?.();
+      if (latest.current.days.length > 0 && !stale) set("course", "skipped", `만들어 둔 ${latest.current.days.length}일 코스를 씁니다`);
       else {
-        set("course", "running");
+        set("course", "running", stale ? "새로 올린 업체 코스·견적을 읽는 중" : "");
         const made = await generate(override);
         if (!made || made.length === 0) {
           set("course", "error", "코스를 만들지 못했습니다");
           return;
         }
         for (let i = 0; i < 50 && latest.current.days.length === 0; i++) await wait(100);
-        set("course", "done", `${made.length}일 코스`);
+        set("course", "done", stale ? `새 업체 코스로 ${made.length}일 다시 만듦` : `${made.length}일 코스`);
       }
 
       // 2. 숙소 (예산 상한 안에서)
@@ -206,7 +210,7 @@ export function useAutoBuild({ input, update, days, pmChoice, generate, runAutoQ
     } finally {
       setRunning(false);
     }
-  }, [running, generate, applyFlight]);
+  }, [running, generate, courseStale, applyFlight]);
 
   /** 다른 숙소 후보로 바꾼다 */
   const chooseHotel = (city: string, hotel: HotelCandidate) => {

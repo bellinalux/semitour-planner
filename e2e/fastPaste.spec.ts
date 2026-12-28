@@ -45,3 +45,45 @@ test("업체 코스 원문: 1만 자 넘는 글을 붙여넣어도 한 번에 �
   });
   expect(short).toBe(false);
 });
+
+test("업체 코스·견적을 고르면 원문 칸·코스표 파일 올리기가 버튼 바로 아래 (스크롤 없이 보인다)", async ({ page }) => {
+  await mockAi(page);
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.goto("/");
+  await page.keyboard.press("Escape");
+  await page.getByRole("radio", { name: /업체 코스·견적/ }).click();
+  await expect(page.getByRole("button", { name: "코스표 파일 올리기" })).toBeInViewport();
+  const y = async (sel: string) => (await page.locator(sel).first().boundingBox())!.y;
+  expect(await y("#courseText")).toBeLessThan(await y("text=운영 방식"));
+});
+
+test("업체 코스를 새로 올리고 자동 구성하면 예전 코스가 아니라 새 업체 코스로 다시 만든다", async ({ page }) => {
+  test.setTimeout(240_000);
+  await mockAi(page);
+  const place = { name: "옛 업체 장소" };
+  const calls: string[] = [];
+  await page.route("**/api/parse-course", async (r) => {
+    calls.push(place.name);
+    const day = (n: number) => ({ day: n, theme: "", kind: "linear", overnightCity: "후쿠오카", amGuided: [], pmFreeOptions: [], items: [{ id: `p${n}`, type: "sightseeing", name: `${place.name} ${n}`, description: "", stayMinutes: 60, travelMinutesToNext: 20, entryFee: 0, mealCost: 0, isEstimated: true }] });
+    await r.fulfill({ json: { days: [day(1), day(2), day(3)], nights: 2, totalDays: 3, meta: { packageName: "", cities: ["후쿠오카"], noShopping: false, noOption: false, hotelGrade: "", highlights: [] } } });
+  });
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem("seeded")) return;
+    sessionStorage.setItem("seeded", "1");
+    localStorage.setItem("semitour-planner:input:v1", JSON.stringify({ destination: "후쿠오카", mode: "paste", days: 3, nights: 2, courseText: "DAY 1 옛 코스\nDAY 2\nDAY 3" }));
+  });
+  await page.goto("/");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "자동 구성", exact: true }).click();
+  await expect(page.locator("#day-1")).toContainText("옛 업체 장소 1", { timeout: 30_000 });
+  await expect(page.getByRole("status").filter({ hasText: "자동 구성 끝" })).toBeVisible({ timeout: 60_000 });
+
+  // 다른 업체 코스로 바꾸고 다시 자동 구성
+  place.name = "새 업체 장소";
+  await page.keyboard.press("Escape");
+  if (!(await page.locator("#courseText").isVisible())) await page.getByRole("button", { name: /1\. 여행 기본/ }).click();
+  await page.locator("#courseText").fill("DAY 1 새 업체 코스\nDAY 2\nDAY 3");
+  await page.getByRole("button", { name: "자동 구성", exact: true }).click();
+  await expect(page.locator("#day-1")).toContainText("새 업체 장소 1", { timeout: 30_000 });
+  expect(calls).toEqual(["옛 업체 장소", "새 업체 장소"]);
+});
