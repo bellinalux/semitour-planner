@@ -197,7 +197,7 @@ export const blankHotel = (nights = 1, rooms = 1): ManualHotel => ({ id: newLine
 /** 인원에 맞는 객실 수 (2인 1실) */
 export const roomsFor = (travelers: number) => Math.max(1, Math.ceil(Math.max(1, travelers) / 2));
 
-export type ManualSeed = Partial<Pick<ManualQuote, "customer" | "destination" | "period" | "travelers" | "staff" | "contact" | "startDate" | "notes">> & { dayCount?: number; nights?: number; days?: ManualDay[]; /** 상품 템플릿 화면에서 고른 수기 견적 템플릿 */ templateId?: string };
+export type ManualSeed = Partial<Pick<ManualQuote, "customer" | "destination" | "period" | "travelers" | "staff" | "contact" | "startDate" | "notes">> & { dayCount?: number; nights?: number; days?: ManualDay[]; /** 상품 템플릿 화면에서 고른 수기 견적 템플릿 */ templateId?: string; /** 새로 시작하지 않고 「불러오기」 목록을 펼쳐 연다 */ openList?: boolean };
 
 export function blankManualQuote(seed: ManualSeed = {}): ManualQuote {
   const travelers = Math.max(1, seed.travelers ?? 2);
