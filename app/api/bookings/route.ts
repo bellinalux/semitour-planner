@@ -3,6 +3,7 @@ import { getSession, workspaceId, type Session } from "@/lib/server/access";
 import { errorResponse } from "@/lib/server/external";
 import { getKv } from "@/lib/server/planStore";
 import { audit } from "@/lib/server/audit";
+import { mergeConfirmations } from "@/lib/server/bookingConfirmStore";
 
 /**
  * 예약 관리 (팀 공용)
@@ -40,7 +41,9 @@ export async function GET(request: Request) {
   if ("error" in ctx) return ctx.error;
   // 고객 연락처가 들어 있는 목록이라 누가 열어 봤는지 남긴다 (같은 사람은 10분에 한 번)
   await audit(ctx.ws, ctx.session, "예약 목록 열람", "", { view: true });
-  return Response.json({ bookings: view(ctx.session, await readAll(ctx)) });
+  // 고객이 웹 링크에서 「이 견적으로 확정」한 것을 합친다 (견적 단계 → 계약)
+  const list = await mergeConfirmations(ctx.kv, ctx.ws, ctx.key, await readAll(ctx)).catch(async () => readAll(ctx));
+  return Response.json({ bookings: view(ctx.session, list) });
 }
 
 export async function PUT(request: Request) {

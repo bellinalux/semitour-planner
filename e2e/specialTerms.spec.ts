@@ -27,6 +27,7 @@ test("계약서 특약: 여행지(방콕)에 맞는 특약을 추천하고, 위�
   await expect(page.locator("#day-1")).toBeVisible();
 
   // 5. 고객·문서 → 특약
+  await page.getByRole("button", { name: /세부 설정/ }).click();
   await page.getByRole("button", { name: /5\. 고객 · 문서/ }).click();
   const panel = page.getByRole("region", { name: "계약서 특약" });
   await expect(panel).toContainText("태국 — 디지털 입국카드(TDAC)");
@@ -71,6 +72,7 @@ test("취소 규정: 상품만 대형사 특별약관형으로 바꾸면 실제 
   await page.route("**/api/holidays**", (r) => r.fulfill({ json: { holidays: [] } }));
   await page.goto("/");
   await expect(page.locator("#day-1")).toBeVisible();
+  await page.getByRole("button", { name: /세부 설정/ }).click();
   await page.getByRole("button", { name: /5\. 고객 · 문서/ }).click();
   const panel = page.getByRole("region", { name: "취소 및 환불 규정" });
   await expect(panel).toContainText("표준약관");

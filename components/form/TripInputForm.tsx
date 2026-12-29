@@ -1,18 +1,18 @@
 "use client";
 
-import { Loader2, RotateCcw, Sparkles, Wand2 } from "lucide-react";
+import { ChevronDown, Loader2, RotateCcw, SlidersHorizontal, Sparkles, Wand2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { CourseFile } from "@/lib/courseFile";
 import type { CompanyProfile, DayPlan, FlightOption, TripInput } from "@/types";
 import { AdvancedFolder } from "./AdvancedFolder";
 import { CostFolder } from "./CostFolder";
 import { DocumentSection } from "./DocumentSection";
-import { OneLineRequest } from "./OneLineRequest";
 import { PriceSection } from "./PriceSection";
 import { SalesSetupSection } from "./SalesSetupSection";
-import type { SettingsFocus } from "./settingsFocus";
+import { FOLDER_OF, type SettingsFocus } from "./settingsFocus";
 import { TripBasicsSection } from "./TripBasicsSection";
-import { ProductLinkImport } from "./ProductLinkImport";
+import { StartBox } from "./StartBox";
+import { saveLastConditions } from "@/lib/lastConditions";
 import { PlaceCart } from "./PlaceCart";
 
 interface Props {
@@ -79,6 +79,18 @@ export function TripInputForm({
     setWasBusy(busy);
     if (!busy) setFold((f) => ({ n: f.n + 1, open: false }));
   }
+  // 코스를 만들기 시작하면 그 조건을 「지난번과 같은 조건」으로 남긴다
+  useEffect(() => {
+    if (busy && !isPaste) saveLastConditions(input);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 만들기 시작한 순간의 조건만
+  }, [busy]);
+  // 세부 설정(4~6) — 평소엔 접어 두고, 다른 화면에서 그 안의 항목으로 보내거나 「모두 펴기」를 누르면 연다
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [seenFocus, setSeenFocus] = useState(focus);
+  if (focus !== seenFocus) {
+    setSeenFocus(focus);
+    if (focus && FOLDER_OF[focus.section] >= 4) setDetailOpen(true);
+  }
 
   // 다른 화면에서 항목으로 이동시키면, 폴더가 펼쳐진 뒤 그 항목으로 스크롤한다
   useEffect(() => {
@@ -96,35 +108,55 @@ export function TripInputForm({
       }}
     >
       <div className="flex-1 space-y-3 p-4">
-        <ProductLinkImport
-          input={input}
-          onApply={(patch, generate) => {
-            onChange(patch);
-            // 화면 상태가 바뀌기 전이라 바뀐 값을 함께 넘겨 바로 만든다
-            if (generate && !busy) onGenerate({ override: patch });
-          }}
-        />
-        {onApplyDays && <PlaceCart input={input} onApplyDays={onApplyDays} />}
-        {!isPaste && <OneLineRequest input={input} onChange={onChange} />}
+        {!isPaste && (
+          <StartBox
+            input={input}
+            onChange={onChange}
+            onCourseFileChange={onCourseFileChange}
+            onApplyLink={(patch, generate) => {
+              onChange(patch);
+              // 화면 상태가 바뀌기 전이라 바뀐 값을 함께 넘겨 바로 만든다
+              if (generate && !busy) onGenerate({ override: patch });
+            }}
+          />
+        )}
         <div className="flex items-center justify-end gap-1 text-[11px]">
           <span className="mr-auto px-1 font-semibold text-slate-500">입력 폴더</span>
           <button type="button" onClick={() => setFold((f) => ({ n: f.n + 1, open: false }))} className="rounded px-2 py-0.5 font-medium text-slate-600 hover:bg-white hover:text-slate-900">
             모두 접기
           </button>
-          <button type="button" onClick={() => setFold((f) => ({ n: f.n + 1, open: true }))} className="rounded px-2 py-0.5 font-medium text-slate-600 hover:bg-white hover:text-slate-900">
+          <button type="button" onClick={() => {
+              setFold((f) => ({ n: f.n + 1, open: true }));
+              setDetailOpen(true);
+            }} className="rounded px-2 py-0.5 font-medium text-slate-600 hover:bg-white hover:text-slate-900">
             모두 펴기
           </button>
         </div>
         <TripBasicsSection input={input} onChange={onChange} courseFile={courseFile} onCourseFileChange={onCourseFileChange} foldSignal={fold.n ? fold : undefined} />
         <SalesSetupSection input={input} onChange={onChange} onApplyFlight={onApplyFlight} foldSignal={fold.n ? fold : undefined} />
         <PriceSection input={input} onChange={onChange} openSignal={signal("pricing")} foldSignal={fold.n ? fold : undefined} />
-        <p className="px-1 text-pretty text-[11px] leading-4 text-slate-500">
-          여기까지 채우고 아래 <span className="font-semibold text-slate-700">자동 구성</span>을 누르면 코스 → 숙소 → 차량·가이드·입장료·시세 → 경쟁 상품 → 추천
-          투어까지 한 번에 채웁니다. 아래 폴더는 필요할 때만 여세요.
-        </p>
-        <CostFolder input={input} onChange={onChange} stays={stays} focus={focus} />
-        <DocumentSection input={input} onChange={onChange} openSignal={signal("documents")} company={company} />
-        <AdvancedFolder input={input} onChange={onChange} focus={focus} />
+        {onApplyDays && <PlaceCart input={input} onApplyDays={onApplyDays} />}
+        <div className="rounded-xl border border-slate-200 bg-white">
+          <button
+            type="button"
+            onClick={() => setDetailOpen((v) => !v)}
+            aria-expanded={detailOpen}
+            aria-controls="detail-folders"
+            className="flex w-full items-center gap-2 px-4 py-3 text-left"
+          >
+            <SlidersHorizontal className="h-4 w-4 shrink-0 text-slate-500" aria-hidden />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold text-slate-800">세부 설정 (선택)</span>
+              <span className="block text-[11px] leading-4 text-slate-500">원가 직접 입력 · 고객·문서 · 고급 — 자동 구성이 채우므로 필요할 때만</span>
+            </span>
+            <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${detailOpen ? "rotate-180" : ""}`} aria-hidden />
+          </button>
+          <div id="detail-folders" hidden={!detailOpen} className="space-y-3 border-t border-slate-100 p-3">
+            <CostFolder input={input} onChange={onChange} stays={stays} focus={focus} />
+            <DocumentSection input={input} onChange={onChange} openSignal={signal("documents")} company={company} />
+            <AdvancedFolder input={input} onChange={onChange} focus={focus} />
+          </div>
+        </div>
       </div>
 
       <div className="sticky bottom-0 border-t border-slate-200 bg-white/95 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur">

@@ -13,7 +13,7 @@ export interface Command {
 }
 
 /** 상단 버튼을 글자로 찾아 누른다 (더보기 안의 메뉴도) */
-function clickButton(text: string) {
+export function clickButton(text: string) {
   const btn = [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === text);
   btn?.click();
 }
@@ -40,6 +40,7 @@ export function plannerCommands(go: { scroll: (id: string) => void; settings: (s
     scroll("출발 준비·명단·정산", "ops-panel", "체크리스트 룸리스트 명단 정산 손익 실제"),
     scroll("문서 인쇄 (견적서·일정표·영문)", "documents", "pdf 인쇄 견적서 계약서 영문 비교견적서 운영지시서 링크 공유"),
     open("근교 투어 만들기", "근교 투어", "반일 당일 투어 유류비 통행료 대중교통 도보"),
+    open("상품 템플릿", "상품 템플릿", "템플릿 상품 자주 파는 시작 회사 코스"),
     open("수기 견적서 (코스·항목·금액 직접 입력)", "수기 견적서", "수기 수동 직접 견적서 항목 금액 손으로 간단 견적 업체 일정표 붙여넣기 템플릿 원가 마진 환율"),
     open("예약 관리", "예약 관리", "예약 입금 잔금 고객 연락 후기 만족도"),
     open("저장·불러오기", "저장·불러오기", "저장 불러오기 일정 잘 팔린"),

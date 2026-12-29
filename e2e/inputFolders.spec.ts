@@ -19,10 +19,13 @@ test("입력 폴더: 초기화는 한 번 더 확인하고, 견적 경고의 '�
   await expect(page.getByLabel("여행지")).toHaveValue("다낭");
 
   // 코스를 만들면 차량·가이드비가 비어 있다는 경고 → '입력에서 수정'이 4. 원가 직접 입력 폴더를 연다
+  // 4~6번은 「세부 설정」 안에 접혀 있다
+  const detail = input.getByRole("button", { name: /세부 설정/ });
+  await expect(detail).toHaveAttribute("aria-expanded", "false");
   const costFolder = input.getByRole("button", { name: /4\. 원가 직접 입력/ });
-  await expect(costFolder).toHaveAttribute("aria-expanded", "false");
   await page.getByRole("button", { name: "코스만" }).click();
   await page.getByRole("button", { name: "입력에서 수정" }).first().click();
+  await expect(detail).toHaveAttribute("aria-expanded", "true");
   await expect(costFolder).toHaveAttribute("aria-expanded", "true");
   await expect(input.locator("#settings-cost")).toBeVisible();
 });

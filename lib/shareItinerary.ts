@@ -58,6 +58,8 @@ export const sharedItinerarySchema = z.object({
   options: z.array(z.object({ name: str(120), price: str(60), day: z.number().int().min(0).max(60) })).max(30).default([]),
   /** 웹에서 [이 일정으로 예약 요청]을 받을지 */
   bookable: z.boolean().default(false),
+  /** 예약 관리에 등록된 견적이면 그 예약 번호 — 고객이 링크에서 「이 견적으로 확정」을 누를 수 있다 */
+  bookingId: z.string().regex(/^(b-[a-z0-9-]{4,36})?$/).default(""),
   /** 취소 및 환불 규정 (구간·날짜·취소료) + 고지 문구 — 한국어 링크만 */
   cancel: z.array(z.object({ range: str(60), date: str(60), charge: str(80) })).max(12).default([]),
   cancelNotes: z.array(str(300)).max(6).default([]),
@@ -192,6 +194,7 @@ export function buildSharedItinerary(
       day: Math.max(0, Math.min(60, o.dayNo ?? 0)),
     })),
     bookable: true,
+    bookingId: "",
   };
 }
 

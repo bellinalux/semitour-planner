@@ -15,7 +15,7 @@ test.beforeEach(async ({ page }) => {
 
 const openManual = async (page: import("@playwright/test").Page) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "더보기" }).click();
+  await page.getByRole("button", { name: "새로 만들기" }).click();
   await page.getByRole("button", { name: "수기 견적서" }).click();
   const dlg = page.getByRole("dialog", { name: "수기 견적서" });
   await expect(dlg).toBeVisible();

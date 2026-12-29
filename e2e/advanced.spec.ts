@@ -42,7 +42,7 @@ test("요금표: 계약 요금을 넣으면 숙박 시세 조회가 검색 없�
   await seed(page);
   await page.goto("/");
   const city = `요금도시${Date.now() % 100000}`;
-  await page.getByRole("button", { name: "더보기" }).click();
+  await page.getByRole("button", { name: "자료" }).click();
   await page.getByRole("button", { name: "요금표" }).click();
   const dlg = page.getByRole("dialog", { name: "요금표" });
   await dlg.getByLabel("요금 도시").fill(city);

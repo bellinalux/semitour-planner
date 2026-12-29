@@ -12,10 +12,10 @@ import type { TripInput } from "@/types";
  * 다른 여행사 상품 링크(네이버 패키지·여행사 상세 등)로 코스를 만들고 판매가를 역계산한다.
  * [그대로 가져오기] 그 상품 코스를 업체 코스로 / [기준으로 우리 코스] 같은 기간·항공·주요 방문지로 우리 코스.
  */
-export function ProductLinkImport({ input, onApply }: { input: TripInput; onApply: (patch: Partial<TripInput>, generate: boolean) => void }) {
-  const [url, setUrl] = useState("");
+export function ProductLinkImport({ input, onApply, initialUrl = "", preloaded = null }: { input: TripInput; onApply: (patch: Partial<TripInput>, generate: boolean) => void; initialUrl?: string; preloaded?: ProductImportResponse | null }) {
+  const [url, setUrl] = useState(initialUrl);
   const [state, setState] = useState<{ status: "idle" | "loading" | "error"; message?: string }>({ status: "idle" });
-  const [r, setR] = useState<ProductImportResponse | null>(null);
+  const [r, setR] = useState<ProductImportResponse | null>(preloaded);
   const money = (v: number) => formatMoney(v, input.currency);
 
   const load = async () => {

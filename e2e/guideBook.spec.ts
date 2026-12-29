@@ -106,6 +106,7 @@ async function setup(page: Page) {
 test("가이드 해설집: 지점별 전문 해설 원고 — 초안·사실 확인·검수·고치기·지점 더 깊게·예전 원고 새 방식·영어·교육 자료", async ({ page }) => {
   test.setTimeout(180_000);
   await setup(page);
+  await page.getByRole("button", { name: "자료" }).click();
   await page.getByRole("button", { name: "가이드 해설집", exact: true }).click();
   const dlg = page.getByRole("dialog", { name: "가이드 해설집" });
   await expect(dlg.getByRole("combobox", { name: "도시" })).toHaveValue("다낭");

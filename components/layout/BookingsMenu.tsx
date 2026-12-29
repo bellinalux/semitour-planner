@@ -1,7 +1,7 @@
 "use client";
 
-import { AlertTriangle, CalendarCheck, Cloud, HardDrive, Plus, Trash2, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { AlertTriangle, CalendarCheck, Cloud, HardDrive, Kanban, List, Plus, Trash2, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { useBookings, type BookingView } from "@/hooks/useBookings";
 import { BOOKING_STATUSES, bookingAlerts, bookingSummary, newBookingId, STATUS_LABEL, type Booking, type BookingStatus } from "@/lib/bookings";
 import { formatMoney } from "@/lib/currency";
@@ -9,6 +9,7 @@ import { ReviewLinkBox } from "./ReviewLinkBox";
 import { postJson } from "@/lib/api";
 import { WON } from "@/lib/salesStats";
 import { InquiryInbox } from "./InquiryInbox";
+import { BookingBoard } from "./BookingBoard";
 import { inquiryDate, STYLE_LABEL, type Inquiry } from "@/lib/inquiry";
 import type { DayPlan, TripInput } from "@/types";
 import { CancelCalculator } from "./CancelCalculator";
@@ -86,6 +87,24 @@ export function BookingsMenu({ draftFromQuote, author, companyName = "", cancelP
   const dialogRef = useRef<HTMLDialogElement>(null);
   const bookings = useBookings(author);
   const [filter, setFilter] = useState<Filter>("active");
+  /** 목록 / 견적 진행 보드 (마지막에 고른 보기를 기억) */
+  const [view, setView] = useState<"list" | "board">("list");
+  useEffect(() => {
+    try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- 브라우저 저장소는 화면을 그린 뒤에만 읽을 수 있다
+      if (localStorage.getItem("semitour-planner:bookingView") === "board") setView("board");
+    } catch {
+      /* 저장소를 못 쓰면 목록 */
+    }
+  }, []);
+  const changeView = (v: "list" | "board") => {
+    setView(v);
+    try {
+      localStorage.setItem("semitour-planner:bookingView", v);
+    } catch {
+      /* 저장소를 못 쓰면 이번 화면에서만 */
+    }
+  };
   const [editing, setEditing] = useState<(Draft & { id?: string; history?: Booking["history"]; canDelete?: boolean }) | null>(null);
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -137,6 +156,19 @@ export function BookingsMenu({ draftFromQuote, author, companyName = "", cancelP
     const stamp = new Date().toISOString().slice(0, 10);
     const error = await bookings.save({ ...b, memo: `${b.memo ? `${b.memo}\n` : ""}${stamp} 고객 연락`.slice(0, 2000) });
     setMessage(error ? { kind: "error", text: error } : { kind: "ok", text: `${b.customerName} — 연락 기록을 남겼습니다.` });
+  };
+
+  /** 보드에서 단계 바꾸기 — 저장(서버가 이력에 남긴다) */
+  const move = async (b: BookingView, status: BookingStatus) => {
+    if (b.status === status) return;
+    const { canDelete: _c, ...rest } = b;
+    void _c;
+    const error = await bookings.save({ ...rest, status });
+    const wonNow = WON.has(status) && !WON.has(b.status);
+    const lostNow = status === "cancelled" && b.status === "quoted";
+    if (!error && b.city && b.places?.length && (wonNow || lostNow))
+      void postJson("/api/knowledge/learn", { kind: "sale", city: b.city, places: b.places, won: wonNow }).catch(() => undefined);
+    setMessage(error ? { kind: "error", text: error } : { kind: "ok", text: `${b.customerName} — ${STATUS_LABEL[b.status]} → ${STATUS_LABEL[status]}` });
   };
 
   const startNew = (fromQuote: boolean) => {
@@ -217,7 +249,7 @@ export function BookingsMenu({ draftFromQuote, author, companyName = "", cancelP
         onClick={(e) => {
           if (e.target === dialogRef.current) dialogRef.current?.close();
         }}
-        className="m-auto w-[calc(100%-2rem)] max-w-4xl rounded-xl border border-slate-200 bg-white p-0 shadow-xl backdrop:bg-slate-900/40"
+        className={`m-auto w-[calc(100%-2rem)] ${view === "board" ? "max-w-7xl" : "max-w-4xl"} rounded-xl border border-slate-200 bg-white p-0 shadow-xl backdrop:bg-slate-900/40`}
       >
         <div className="flex max-h-[90dvh] flex-col">
           <header className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
@@ -271,7 +303,27 @@ export function BookingsMenu({ draftFromQuote, author, companyName = "", cancelP
               <button type="button" onClick={() => startNew(false)} className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50">
                 빈 예약
               </button>
-              <div role="radiogroup" aria-label="상태로 거르기" className="ml-auto flex flex-wrap gap-1">
+              <div role="radiogroup" aria-label="보기" className="ml-auto flex rounded-md border border-slate-200 p-0.5">
+                {(
+                  [
+                    ["list", "목록", List],
+                    ["board", "보드", Kanban],
+                  ] as const
+                ).map(([v, label, Icon]) => (
+                  <button
+                    key={v}
+                    type="button"
+                    role="radio"
+                    aria-checked={view === v}
+                    onClick={() => changeView(v)}
+                    className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] ${view === v ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+                  >
+                    <Icon className="h-3 w-3" aria-hidden />
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div role="radiogroup" aria-label="상태로 거르기" hidden={view === "board"} className="flex flex-wrap gap-1">
                 {(["active", "all", ...BOOKING_STATUSES] as Filter[]).map((f) => (
                   <button
                     key={f}
@@ -399,6 +451,8 @@ export function BookingsMenu({ draftFromQuote, author, companyName = "", cancelP
 
             {bookings.list === null ? (
               <p className="text-slate-500">불러오는 중...</p>
+            ) : view === "board" ? (
+              <BookingBoard list={list} onOpen={edit} onMove={(b, st) => void move(b, st)} />
             ) : shown.length === 0 ? (
               <p className="rounded-lg border border-dashed border-slate-200 px-3 py-8 text-center text-slate-500">
                 {list.length === 0 ? "아직 예약이 없습니다. 견적을 낸 뒤 \"지금 견적으로 예약 만들기\"를 누르세요." : "이 상태의 예약이 없습니다."}

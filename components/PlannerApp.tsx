@@ -1,5 +1,8 @@
 "use client";
 
+import { FilePlus2, Library } from "lucide-react";
+import { HomeBoard } from "@/components/dashboard/HomeBoard";
+import { ProductTemplatesMenu } from "@/components/layout/ProductTemplatesMenu";
 import { dateOfDay, recalcFlightDay } from "@/lib/timezone";
 import { refitDay } from "@/lib/dayBalance";
 import { newHardIssues } from "@/lib/feasibility";
@@ -500,7 +503,8 @@ export function PlannerApp() {
   const insightArgs = { input, days, pmChoice, meta, quote, budgetFit, money, engine: { scores: courseEngine.scores, moves: courseEngine.moves, zigzags: courseEngine.zigzags, zigzagFixable: courseEngine.zigzagFixable }, fx: fx.drift, season: season.result, opsOverdue };
   const numbers = keyNumbers(insightArgs);
   // 영업 권한은 원가·공급가·예산 관련 추천을 숨긴다
-  const insights = buildInsights(insightArgs).filter((i) => session.user?.role !== "sales" || !/^(supplier-|fx-drift|budget-|upgrade-)/.test(i.id));
+  // 추천·할 일은 코스를 만든 뒤에만 — 아무것도 안 만들었을 때 경고부터 보이지 않게
+  const insights = (days.length === 0 ? [] : buildInsights(insightArgs)).filter((i) => session.user?.role !== "sales" || !/^(supplier-|fx-drift|budget-|upgrade-)/.test(i.id));
   const urgentCount = insights.filter((i) => i.tone === "warn").length;
   // 요약·추천은 한 곳에만 그린다: lg~1400px는 결과 위 접이, 그 밖(넓은 화면의 3칸째·좁은 화면의 추천 탭)은 오른쪽 칸
   const isLg = useMediaQuery("(min-width: 64rem)");
@@ -625,6 +629,31 @@ export function PlannerApp() {
                 },
               })}
             />
+            <MoreMenu label="새로 만들기" icon={FilePlus2} hint="견적·코스를 새로 만들기">
+              <DayTourMenu
+                input={input}
+                company={{ name: company.name, phone: company.phone, email: company.email }}
+                dayCount={days.length}
+                onAddOption={(tour, dayNo, price) =>
+                  update({ options: [...input.options, { ...tourToOption(tour, dayNo, input), costPerPerson: price.cost, pricePerPerson: price.sale }] })
+                }
+                buttonClassName="flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              />
+              <ManualQuoteMenu
+                company={company}
+                seed={() => ({
+                  customer: input.customerName,
+                  destination: input.destination,
+                  period: [input.departureDate ? input.departureDate.replace(/-/g, ".") : "", `${input.nights}박 ${input.days}일`].filter(Boolean).join(" "),
+                  travelers: input.travelers,
+                  dayCount: input.days,
+                  nights: input.nights,
+                  startDate: input.departureDate,
+                })}
+                plannerDays={() => (days.length > 0 ? daysFromPlan(days) : null)}
+              />
+              <PublicPlanSettings />
+            </MoreMenu>
             <SavedPlansMenu snapshot={snapshot} onLoad={handleLoadPlan} onImportDay={itinerary.appendDayFromSegment} />
             {showOps && <BookingsMenu
               author={session.user?.name || quoteLog.author}
@@ -646,44 +675,30 @@ export function PlannerApp() {
               }
               buttonClassName="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 [&>span]:hidden sm:[&>span]:inline"
             />}
-            <DayTourMenu
-              input={input}
-              company={{ name: company.name, phone: company.phone, email: company.email }}
-              dayCount={days.length}
-              onAddOption={(tour, dayNo, price) =>
-                update({ options: [...input.options, { ...tourToOption(tour, dayNo, input), costPerPerson: price.cost, pricePerPerson: price.sale }] })
-              }
-              buttonClassName="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 [&>span]:hidden sm:[&>span]:inline"
-            />
-            <GuideBookMenu
-              defaultCity={citiesOf(input.destination)[0] ?? ""}
-              tripPlaces={tripPlacesByCity(days, pmChoice, input.destination)}
-              travelers={input.travelers}
-              buttonClassName="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 [&>span]:hidden sm:[&>span]:inline"
-            />
-            <AccountMenu />
-            <MoreMenu attention={missingLegalFields(company).length > 0}>
-              <ManualQuoteMenu
-                company={company}
-                seed={() => ({
-                  customer: input.customerName,
-                  destination: input.destination,
-                  period: [input.departureDate ? input.departureDate.replace(/-/g, ".") : "", `${input.nights}박 ${input.days}일`].filter(Boolean).join(" "),
-                  travelers: input.travelers,
-                  dayCount: input.days,
-                  nights: input.nights,
-                  startDate: input.departureDate,
-                })}
-                plannerDays={() => (days.length > 0 ? daysFromPlan(days) : null)}
+            <MoreMenu label="자료" icon={Library} hint="해설집·장소 자료·요금표·이력·상품 템플릿">
+              <GuideBookMenu
+                defaultCity={citiesOf(input.destination)[0] ?? ""}
+                tripPlaces={tripPlacesByCity(days, pmChoice, input.destination)}
+                travelers={input.travelers}
+                buttonClassName="flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
               />
+              <KnowledgeMenu defaultCity={citiesOf(input.destination)[0] ?? ""} travelType={input.travelType} tripScope={input.tripScope} />
+              <RateBookMenu defaultCity={citiesOf(input.destination)[0] ?? ""} />
+              <HistoryMenu log={quoteLog} teamSync={teamSync} />
+              <ProductTemplatesMenu
+                input={input}
+                onApply={(patch) => {
+                  update(patch);
+                  setTab("input");
+                }}
+              />
+            </MoreMenu>
+            <AccountMenu />
+            <MoreMenu attention={missingLegalFields(company).length > 0} hint="설정·안내">
               <WelcomeGuide />
               <InstallApp />
               <CompanySettings {...companyProfile} />
               <AiKeySettings />
-              <PublicPlanSettings />
-              <HistoryMenu log={quoteLog} teamSync={teamSync} />
-              <KnowledgeMenu defaultCity={citiesOf(input.destination)[0] ?? ""} travelType={input.travelType} tripScope={input.tripScope} />
-              <RateBookMenu defaultCity={citiesOf(input.destination)[0] ?? ""} />
               <OpsToggle />
               <SendToTourdesign getProduct={getProduct} />
               <FeedbackButton where={`${feedbackStage} 단계 · ${tab} 탭`} />
@@ -749,6 +764,17 @@ export function PlannerApp() {
           <CourseEngineContext.Provider value={courseEngine}>
           <CompetitorItinerariesContext.Provider value={competitorItineraries}>
           <VerifyPipelineContext.Provider value={verifyPipeline}>
+          {itinerary.state.status === "idle" && days.length === 0 ? (
+            <HomeBoard
+              author={session.user?.name || quoteLog.author}
+              ops={showOps}
+              onLoadPlan={handleLoadPlan}
+              onStart={() => {
+                setTab("input");
+                document.getElementById("destination")?.focus();
+              }}
+            />
+          ) : (
           <Dashboard
             itinerary={itinerary.state}
             days={days}
@@ -847,6 +873,7 @@ export function PlannerApp() {
               onPrint: printDocument,
             }}
           />
+          )}
           </VerifyPipelineContext.Provider>
           </CompetitorItinerariesContext.Provider>
           </CourseEngineContext.Provider>

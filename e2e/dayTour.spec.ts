@@ -40,6 +40,7 @@ test("근교 투어: 만들기 → 원가·판매가 → 구간 수단 바꾸기
     await r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(RESPONSE) });
   });
   await page.goto("/");
+  await page.getByRole("button", { name: "새로 만들기" }).click();
   await page.getByRole("button", { name: "근교 투어" }).click();
   const dialog = page.getByRole("dialog", { name: "근교 투어 만들기 (반일·당일)" });
   await dialog.getByLabel("출발·복귀 기준지 (호텔·역·도시)").fill("서울 명동");
@@ -90,6 +91,7 @@ test("근교 투어: 만들기 → 원가·판매가 → 구간 수단 바꾸기
 test("근교 투어: 도보 투어는 차량·차고지 칸이 없다", async ({ page }) => {
   await mockAi(page);
   await page.goto("/");
+  await page.getByRole("button", { name: "새로 만들기" }).click();
   await page.getByRole("button", { name: "근교 투어" }).click();
   const dialog = page.getByRole("dialog", { name: "근교 투어 만들기 (반일·당일)" });
   await expect(dialog.getByLabel("차고지 (선택 — 공차 거리 계산)")).toBeVisible();
@@ -101,6 +103,7 @@ test("근교 투어 합류형: 요일로 출발일을 만들고, 좌석을 넣�
   await mockAi(page);
   await page.route("**/api/day-tour", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(RESPONSE) }));
   await page.goto("/");
+  await page.getByRole("button", { name: "새로 만들기" }).click();
   await page.getByRole("button", { name: "근교 투어" }).click();
   const dialog = page.getByRole("dialog", { name: "근교 투어 만들기 (반일·당일)" });
   await dialog.getByLabel("출발·복귀 기준지 (호텔·역·도시)").fill("서울 명동");

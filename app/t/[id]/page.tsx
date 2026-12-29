@@ -144,7 +144,7 @@ export default async function SharedItineraryPage({ params }: { params: Promise<
         </section>
       )}
 
-      {it.bookable && <BookRequestForm id={id} lang={lang} travelers={it.travelers} options={it.options} />}
+      {it.bookable && <BookRequestForm id={id} lang={lang} travelers={it.travelers} options={it.options} confirmable={!!it.bookingId} />}
 
       <p className="text-center text-[11px] text-slate-400">
         {t.updated} {it.updatedAt.slice(0, 10)}
