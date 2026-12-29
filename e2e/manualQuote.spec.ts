@@ -72,8 +72,16 @@ test("수기 견적서: 일정·호텔·비용을 직접 적으면 합계·1인 
   await expect(dlg).toContainText("저장했습니다");
   await dlg.getByRole("button", { name: "새로" }).click();
   await expect(dlg.getByLabel("견적 제목 (상품명)")).toHaveValue("");
-  await dlg.getByText(/저장한 수기 견적서 1장/).click();
-  await dlg.getByRole("list", { name: "저장한 수기 견적서" }).getByRole("button", { name: /후쿠오카 골프 2박 3일/ }).first().click();
+  // 위쪽 「불러오기」 버튼 — 저장한 견적 목록이 펼쳐진다
+  await dlg.getByRole("button", { name: "불러오기 (1)" }).click();
+  await expect(dlg.getByRole("region", { name: "수기 견적서 불러오기" })).toBeInViewport();
+  const panel = dlg.getByRole("region", { name: "수기 견적서 불러오기" });
+  await expect(panel).toContainText("저장한 수기 견적서 1장");
+  await panel.getByLabel("수기 견적서 찾기").fill("없는 이름");
+  await expect(panel.getByRole("list", { name: "저장한 수기 견적서" }).getByRole("listitem")).toHaveCount(0);
+  await panel.getByLabel("수기 견적서 찾기").fill("김철수");
+  await panel.getByRole("list", { name: "저장한 수기 견적서" }).getByRole("button", { name: /후쿠오카 골프 2박 3일/ }).first().click();
+  await expect(panel).toBeHidden();
   await expect(sum).toContainText("합계 1,860,000원");
   await expect(dlg.getByLabel("DAY 1 2번 장소")).toHaveValue("다자이후 텐만구");
 
@@ -256,4 +264,25 @@ test("웹 견적 요청에서 「수기 견적 시작」 — 고객·연락처·
   await expect(dlg.getByLabel("출발일")).toHaveValue("2027-03-02");
   await expect(dlg.getByRole("listitem", { name: /^DAY \d$/ })).toHaveCount(4);
   await expect(dlg.getByLabel("안내 (선택)")).toHaveValue(/온천 꼭/);
+});
+
+test("수기 견적서 불러오기: 저장한 게 없으면 안내가 보이고, 「저장·불러오기」 창에서도 수기 견적서 목록을 연다", async ({ page }) => {
+  await mockAi(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "새로 만들기" }).click();
+  await page.getByRole("button", { name: "수기 견적서" }).click();
+  const dlg = page.getByRole("dialog", { name: "수기 견적서" });
+  // 아래쪽 버튼 줄의 「불러오기」 — 스크롤을 내려 둔 상태에서도 목록이 화면에 보인다
+  await dlg.getByRole("button", { name: "불러오기", exact: true }).last().click();
+  await expect(dlg.getByRole("region", { name: "수기 견적서 불러오기" })).toBeInViewport();
+  await expect(dlg.getByRole("region", { name: "수기 견적서 불러오기" })).toContainText("아직 저장한 수기 견적서가 없습니다");
+  await dlg.getByLabel("받는 분", { exact: true }).fill("최고객");
+  await dlg.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(dlg.getByRole("button", { name: "불러오기 (1)" })).toBeVisible();
+  await dlg.getByRole("button", { name: "닫기" }).first().click();
+
+  await page.getByRole("button", { name: "저장·불러오기" }).click();
+  await page.getByRole("button", { name: "수기 견적서 불러오기" }).click();
+  await expect(dlg).toBeVisible();
+  await expect(dlg.getByRole("region", { name: "수기 견적서 불러오기" }).getByRole("list", { name: "저장한 수기 견적서" })).toContainText("최고객");
 });

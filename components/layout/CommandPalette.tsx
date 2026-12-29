@@ -3,6 +3,7 @@
 import { Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { SettingsSection } from "@/components/form/settingsFocus";
+import { openManualQuote } from "@/lib/manualQuoteEvent";
 
 export interface Command {
   label: string;
@@ -42,6 +43,7 @@ export function plannerCommands(go: { scroll: (id: string) => void; settings: (s
     open("근교 투어 만들기", "근교 투어", "반일 당일 투어 유류비 통행료 대중교통 도보"),
     open("상품 템플릿", "상품 템플릿", "템플릿 상품 자주 파는 시작 회사 코스"),
     open("수기 견적서 (코스·항목·금액 직접 입력)", "수기 견적서", "수기 수동 직접 견적서 항목 금액 손으로 간단 견적 업체 일정표 붙여넣기 템플릿 원가 마진 환율"),
+    { label: "수기 견적서 불러오기 (저장한 견적 다시 열기)", keywords: "수기 견적서 불러오기 저장한 다시 열기 목록", group: "열기", run: () => openManualQuote({ openList: true }) },
     open("예약 관리", "예약 관리", "예약 입금 잔금 고객 연락 후기 만족도"),
     open("저장·불러오기", "저장·불러오기", "저장 불러오기 일정 잘 팔린"),
     open("이력·백업 (견적 성과)", "이력·백업", "이력 백업 성과 성약률 통계"),

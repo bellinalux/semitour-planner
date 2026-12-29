@@ -1,5 +1,6 @@
 "use client";
 
+import { openManualQuote } from "@/lib/manualQuoteEvent";
 import { AlertTriangle, Check, FolderOpen, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useCloudPlans } from "@/hooks/useCloudPlans";
@@ -273,6 +274,19 @@ export function SavedPlansMenu({ snapshot, onLoad, onImportDay }: Props) {
           </header>
 
           <div className="space-y-4 overflow-y-auto p-4">
+            <p className="flex flex-wrap items-center gap-2 rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-600">
+              수기 견적서는 따로 저장됩니다.
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  openManualQuote({ openList: true });
+                }}
+                className="font-semibold text-indigo-700 underline"
+              >
+                수기 견적서 불러오기
+              </button>
+            </p>
             <StoreSelector store={store} preferred={preferred} cloud={cloud} onChoose={chooseStore} />
 
             <SaveCurrentSection

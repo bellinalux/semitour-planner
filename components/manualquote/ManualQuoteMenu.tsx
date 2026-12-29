@@ -47,6 +47,15 @@ export function ManualQuoteMenu({ company, seed, plannerDays }: Props) {
   const [busy, setBusy] = useState(false);
   // 닫혀 있을 때는 내용을 그리지 않는다 (입력 화면의 「여행지」·「인원」 칸과 이름이 겹치지 않게)
   const [shown, setShown] = useState(false);
+  /** 「불러오기」 목록 펼침 */
+  const [listOpen, setListOpen] = useState(false);
+  const [find, setFind] = useState("");
+  const bodyRef = useRef<HTMLDivElement>(null);
+  /** 목록을 펼치면 창 맨 위로 올려 바로 보이게 */
+  const openList = (open = true) => {
+    setListOpen(open);
+    if (open) requestAnimationFrame(() => bodyRef.current?.scrollTo({ top: 0, behavior: "smooth" }));
+  };
   const totals = manualTotals(q);
   const templates = saved.filter((x) => x.isTemplate);
   const quotes = saved.filter((x) => !x.isTemplate);
@@ -82,6 +91,12 @@ export function ManualQuoteMenu({ company, seed, plannerDays }: Props) {
   useEffect(() => {
     const onOpen = (e: Event) => {
       const detail = (e as CustomEvent<ManualSeed>).detail ?? {};
+      // 「저장·불러오기」·검색의 「수기 견적서 불러오기」 — 지금 견적은 그대로 두고 목록을 펼친다
+      if (detail.openList) {
+        show();
+        openList();
+        return;
+      }
       if (dirty && !window.confirm("저장하지 않은 수기 견적서가 있습니다. 새 견적으로 바꿀까요?")) {
         show();
         return;
@@ -137,10 +152,12 @@ export function ManualQuoteMenu({ company, seed, plannerDays }: Props) {
       setQ(quoteFromTemplate(x, seed()));
       setDirty(true);
       setNotice(`템플릿 「${x.title}」으로 새 견적을 시작했습니다.`);
+      setListOpen(false);
       return;
     }
     setQ(x);
     setDirty(false);
+    setListOpen(false);
     setNotice(`「${x.title || x.customer || "제목 없음"}」을 불러왔습니다.`);
   };
 
@@ -270,14 +287,69 @@ export function ManualQuoteMenu({ company, seed, plannerDays }: Props) {
                 </h2>
                 <p className="mt-0.5 text-pretty text-[11px] text-slate-500">날짜별 세부 코스·호텔·비용을 직접 적거나 전체 금액만 적어 견적서를 만듭니다. 인쇄(PDF)·글 복사·고객 링크로 보내고, 예약 관리에 등록합니다.</p>
               </div>
+              <button
+                type="button"
+                onClick={() => openList(!listOpen)}
+                aria-expanded={listOpen}
+                className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-md border border-indigo-300 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50"
+              >
+                <FolderOpen className="h-3.5 w-3.5" aria-hidden />
+                불러오기{quotes.length > 0 ? ` (${quotes.length})` : ""}
+              </button>
               <button type="button" onClick={() => dialogRef.current?.close()} aria-label="닫기" className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
                 <X className="h-4 w-4" aria-hidden />
               </button>
             </header>
 
-            <div className="space-y-4 overflow-y-auto p-4 text-xs">
+            <div ref={bodyRef} className="space-y-4 overflow-y-auto p-4 text-xs">
+              {listOpen && (
+                <section aria-label="수기 견적서 불러오기" className="space-y-2 rounded-lg border-2 border-indigo-200 bg-indigo-50/40 p-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <b className="inline-flex items-center gap-1 text-slate-800">
+                      <FolderOpen className="h-3.5 w-3.5" aria-hidden />
+                      저장한 수기 견적서 {quotes.length}장
+                    </b>
+                    <span className="text-[11px] text-slate-500">{cloud ? "회사 서버 · 팀 공용" : cloud === false ? "이 브라우저에만 저장" : "불러오는 중..."}</span>
+                    {quotes.length > 0 && (
+                      <input
+                        aria-label="수기 견적서 찾기"
+                        value={find}
+                        onChange={(e) => setFind(e.target.value)}
+                        placeholder="고객·제목·여행지로 찾기"
+                        className="ml-auto w-48 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs outline-none focus:border-indigo-500"
+                      />
+                    )}
+                    <button type="button" onClick={() => setListOpen(false)} className={`${quotes.length > 0 ? "" : "ml-auto "}rounded-md px-2 py-1 text-slate-500 underline`}>
+                      닫기
+                    </button>
+                  </div>
+                  {quotes.length === 0 ? (
+                    <p className="text-slate-500">아직 저장한 수기 견적서가 없습니다. 견적을 적고 아래 「저장」을 누르면 여기에 쌓입니다.</p>
+                  ) : (
+                    <ul aria-label="저장한 수기 견적서" className="max-h-72 divide-y divide-slate-100 overflow-y-auto rounded-md border border-slate-200 bg-white">
+                      {[...quotes]
+                        .sort((a, b) => (b.savedAt ?? "").localeCompare(a.savedAt ?? ""))
+                        .filter((x) => {
+                          const k = find.trim().toLowerCase();
+                          return !k || [x.title, x.customer, x.destination, x.contact, x.savedBy].join(" ").toLowerCase().includes(k);
+                        })
+                        .map((x) => (
+                          <li key={x.id} className={`flex flex-wrap items-center gap-2 px-2 py-1.5 ${x.id === q.id ? "bg-indigo-50" : ""}`}>
+                            <button type="button" onClick={() => load(x)} className="min-w-0 flex-1 text-left hover:underline">
+                              <b>{x.title || x.customer || "제목 없음"}</b>
+                              <span className="ml-1 text-slate-500">{[x.customer, x.destination, won(manualTotals(x).total), x.savedBy, x.savedAt?.slice(0, 10)].filter(Boolean).join(" · ")}</span>
+                              {x.id === q.id && <span className="ml-1 text-[11px] font-semibold text-indigo-700">지금 보는 견적</span>}
+                            </button>
+                            <button type="button" aria-label={`${x.title || x.customer || "제목 없음"} 삭제`} onClick={() => void remove(x)} className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600">
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                            </button>
+                          </li>
+                        ))}
+                    </ul>
+                  )}
+                </section>
+              )}
               {savedList(templates, "템플릿", true)}
-              {savedList(quotes, "저장한 수기 견적서", false)}
 
               <section aria-label="견적 기본" className="grid gap-3 sm:grid-cols-4">
                 <label className="grid gap-1 sm:col-span-2">
@@ -355,6 +427,10 @@ export function ManualQuoteMenu({ company, seed, plannerDays }: Props) {
               <div className="flex flex-wrap items-center gap-2">
                 <button type="button" onClick={startNew} className={footBtn}>
                   새로
+                </button>
+                <button type="button" onClick={() => openList()} className={footBtn}>
+                  <FolderOpen className="h-3.5 w-3.5" aria-hidden />
+                  불러오기
                 </button>
                 <button
                   type="button"
