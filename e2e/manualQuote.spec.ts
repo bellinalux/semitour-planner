@@ -83,8 +83,8 @@ test("수기 견적서: 일정·호텔·비용을 직접 적으면 합계·1인 
   await expect(doc).toContainText("김철수 귀하");
   await expect(doc).toContainText("1,860,000원");
   await expect(doc).toContainText("465,000원");
-  // 여행사 일정표 형식 — 일자 | 지역 | 교통편 | 시간 | 일정 | 식사
-  await expect(doc.locator("th", { hasText: "교통편" })).toHaveCount(1);
+  // 하루 한 줄 일정표 — 일자 | 지역 | 세부 일정(시간·장소·교통편) | 식사
+  await expect(doc.locator("th", { hasText: "세부 일정" })).toHaveCount(1);
   await expect(doc).toContainText("제1일");
   await expect(doc).toContainText("KE787");
   await expect(doc).toContainText("다자이후 텐만구");

@@ -37,6 +37,8 @@ interface ShellProps {
   subtitle: string;
   company: CompanyProfile;
   children: React.ReactNode;
+  /** 구획 사이를 좁힌다 (한두 쪽짜리 견적서) */
+  compact?: boolean;
 }
 
 /** 제목 줄, 본문, 회사 표시(법정 항목)와 발행일을 담는 A4 문서 틀. 컬러 인쇄를 기준으로 브랜드 초록을 포인트로 쓴다. */
@@ -59,7 +61,7 @@ export function PageFooterStyle({ company, text }: { company: CompanyProfile; te
   );
 }
 
-export function DocShell({ title, subtitle, company, children }: ShellProps) {
+export function DocShell({ title, subtitle, company, children, compact = false }: ShellProps) {
   const accent = docAccent(company);
 
   return (
@@ -81,7 +83,7 @@ export function DocShell({ title, subtitle, company, children }: ShellProps) {
         </div>
       </header>
 
-      <div className="mt-4 space-y-5">{children}</div>
+      <div className={compact ? "mt-3 space-y-3" : "mt-4 space-y-5"}>{children}</div>
     </article>
   );
 }
